@@ -1,5 +1,7 @@
 import { SessionBundle } from '@/lib/types';
 
+export class ConfirmationRequired extends Error {}
+
 function readableNetworkError(error: unknown) {
   if (error instanceof TypeError && error.message.toLowerCase().includes('fetch')) {
     return 'De server is tijdelijk niet bereikbaar. Controleer je verbinding en probeer opnieuw.';
@@ -25,6 +27,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = typeof data.error === 'string' ? data.error : `Er ging iets mis (${response.status}).`;
+    if (response.status === 409 && data.confirmation_required === true) throw new ConfirmationRequired(message);
     throw new Error(message);
   }
   return data as T;

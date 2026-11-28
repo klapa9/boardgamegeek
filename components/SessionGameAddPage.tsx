@@ -10,9 +10,7 @@ import GameCollectionPicker from './GameCollectionPicker';
 
 type AddState = 'idle' | 'saving' | 'done';
 
-function playerKey(sessionId: string) {
-  return `gsk-player-${sessionId}`;
-}
+
 
 export default function SessionGameAddPage({ sessionId }: { sessionId: string }) {
   const [session, setSession] = useState<SessionDto | null>(null);
@@ -37,10 +35,7 @@ export default function SessionGameAddPage({ sessionId }: { sessionId: string })
       setPlayers(data.players);
       setGames(data.games);
       setViewerProfile(data.viewer_profile);
-      if (data.viewer_player_id) {
-        localStorage.setItem(playerKey(sessionId), data.viewer_player_id);
-        setCurrentPlayerId(data.viewer_player_id);
-      }
+      setCurrentPlayerId(data.viewer_player_id);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sessie laden mislukt.');
@@ -50,7 +45,6 @@ export default function SessionGameAddPage({ sessionId }: { sessionId: string })
   }
 
   useEffect(() => {
-    setCurrentPlayerId(localStorage.getItem(playerKey(sessionId)));
     refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);

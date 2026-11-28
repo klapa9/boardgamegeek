@@ -1,11 +1,10 @@
+import { sessionAccess, unavailable } from '@/lib/session-access';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { bggThingDetailsToSessionGameData, collectionGameInclude, collectionGameToSessionGameData } from '@/lib/collection-games';
 import { fetchSingleBggGameDetail } from '@/lib/bgg-game-details';
 import { normalizeGeekType } from '@/lib/geek-types';
 import { serializeGame } from '@/lib/serializers';
-import { ensureSessionOrganizerAccess } from '@/lib/session-organizer';
-import { getCurrentUserProfile } from '@/lib/user-profile';
 
 type AddSessionGamesBody = {
   added_by?: unknown;
@@ -18,12 +17,16 @@ type AddSessionGamesBody = {
 export async function POST(request: Request, { params }: { params: { id: string } }) {
   const body = (await request.json().catch(() => ({}))) as AddSessionGamesBody;
   const addedBy = String(body.added_by ?? '').trim();
+  const access = await sessionAccess(params.id);
+  if (!access) return unavailable();
+  if (!access.player || access.player.id !== addedBy) {
+    return NextResponse.json({ error: 'Je kunt alleen als jezelf reageren.' }, { status: 403 });
+  }
+  if (access.session.chosenGameId || access.session.gameSelectionMode !== 'players_pick') {
+    return NextResponse.json({ error: 'Deze avond staat geen nieuwe spelvoorstellen toe.' }, { status: 409 });
+  }
   if (!addedBy) return NextResponse.json({ error: 'Je moet deelnemen om een spel toe te voegen.' }, { status: 403 });
 
-  const player = await prisma.player.findFirst({
-    where: { id: addedBy, sessionId: params.id }
-  });
-  if (!player) return NextResponse.json({ error: 'Alleen spelers van deze avond kunnen spellen toevoegen.' }, { status: 403 });
 
   const singleCollectionGameId = String(body.collection_game_id ?? '').trim();
   const collectionGameIds: string[] = Array.isArray(body.collection_game_ids)
@@ -70,7 +73,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
     return NextResponse.json({ error: 'Kies minstens 1 spel.' }, { status: 400 });
   }
 
-  const viewerProfile = await getCurrentUserProfile();
+  const viewerProfile = access.profile;
   if (!viewerProfile) {
     return NextResponse.json({ error: 'Log eerst in om spellen uit je collectie toe te voegen.' }, { status: 401 });
   }
@@ -120,13 +123,9 @@ export async function POST(request: Request, { params }: { params: { id: string 
 export async function DELETE(request: Request, { params }: { params: { id: string } }) {
   const { searchParams } = new URL(request.url);
   const gameId = searchParams.get('game_id') ?? '';
-  const session = await prisma.session.findUnique({
-    where: { id: params.id },
-    select: { id: true, organizerUserProfileId: true }
-  });
-  if (!session) return NextResponse.json({ error: 'Sessie niet gevonden.' }, { status: 404 });
-  const access = await ensureSessionOrganizerAccess(session);
-  if (!access.ok) return NextResponse.json({ error: 'Alleen de organisator mag spellen verwijderen.' }, { status: 403 });
+  const access = await sessionAccess(params.id);
+  if (!access) return unavailable();
+  if (!access.organizer) return NextResponse.json({ error: 'Alleen de organisator mag spellen verwijderen.' }, { status: 403 });
 
   const game = await prisma.game.findFirst({ where: { id: gameId, sessionId: params.id } });
   if (!game) return NextResponse.json({ error: 'Spel niet gevonden.' }, { status: 404 });

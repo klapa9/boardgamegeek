@@ -1,8 +1,9 @@
 'use client';
 
+import { sessionDraftKey } from '@/lib/session-draft';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { api, loadSessionBundle } from '@/lib/api';
+import { api, ConfirmationRequired, loadSessionBundle } from '@/lib/api';
 import { BggGameDetails, BggSearchResult, CollectionBundle } from '@/lib/types';
 import DateOptionCalendar from './DateOptionCalendar';
 import GameCollectionPicker from './GameCollectionPicker';
@@ -26,6 +27,7 @@ type SessionDraftQuestion = {
 };
 
 type SessionDraft = {
+  revision?: string | null;
   title: string;
   planningMode: PlanningMode;
   gameSelectionMode: GameSelectionMode;
@@ -35,7 +37,6 @@ type SessionDraft = {
   extraQuestions: SessionDraftQuestion[];
 };
 
-const SESSION_DRAFT_KEY = 'gsk-session-draft';
 const LAST_MEETING_TIME_KEY = 'gsk-last-meeting-time';
 const DEFAULT_MEETING_TIME = '20:00';
 
@@ -43,17 +44,13 @@ function isValidTime(value: string) {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 }
 
-function readLastMeetingTime() {
+function readLastMeetingTime(userId: string) {
   try {
-    const raw = localStorage.getItem(LAST_MEETING_TIME_KEY);
+    const raw = localStorage.getItem(LAST_MEETING_TIME_KEY + '-' + userId);
     return raw && isValidTime(raw) ? raw : DEFAULT_MEETING_TIME;
   } catch {
     return DEFAULT_MEETING_TIME;
   }
-}
-
-function sessionDraftKey(editSessionId?: string | null) {
-  return editSessionId ? `${SESSION_DRAFT_KEY}-${editSessionId}` : SESSION_DRAFT_KEY;
 }
 
 function createClientId() {
@@ -112,6 +109,7 @@ function readSessionDraft(draftKey: string): SessionDraft | null {
       }).filter((question): question is SessionDraftQuestion => Boolean(question))
       : [];
     return {
+      revision: parsed.revision,
       title: parsed.title,
       planningMode: parsed.planningMode,
       gameSelectionMode: parsed.gameSelectionMode,
@@ -204,14 +202,15 @@ function normalizeExtraQuestionsForPayload(extraQuestions: SessionDraftQuestion[
 
 export default function CreateSessionForm({
   mode = 'details',
-  resetDraftOnLoad = false,
+  userId,
   editSessionId = null
 }: {
   mode?: CreateSessionFormMode;
-  resetDraftOnLoad?: boolean;
+  userId: string;
   editSessionId?: string | null;
 }) {
   const router = useRouter();
+  const [revision, setRevision] = useState<string | null>(null);
   const [title, setTitle] = useState('Spelavond');
   const [planningMode, setPlanningMode] = useState<PlanningMode>('vote_dates');
   const [gameSelectionMode, setGameSelectionMode] = useState<GameSelectionMode>('players_pick');
@@ -229,7 +228,7 @@ export default function CreateSessionForm({
   const [initializing, setInitializing] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
-  const draftKey = useMemo(() => sessionDraftKey(editSessionId), [editSessionId]);
+  const draftKey = useMemo(() => sessionDraftKey(userId, editSessionId), [userId, editSessionId]);
   const backToPlanningHref = editSessionId ? `/planning?bewerk=${editSessionId}` : '/planning';
 
   useEffect(() => {
@@ -248,7 +247,8 @@ export default function CreateSessionForm({
             setInitializing(false);
             return;
           }
-          const defaultMeetingTime = readLastMeetingTime();
+          setRevision(data.settings_revision);
+          const defaultMeetingTime = readLastMeetingTime(userId);
           const nextDateOptions = data.session.date_options.map((option) => option.date);
           setTitle(data.session.title.trim() || 'Spelavond');
           setPlanningMode(data.session.planning_mode);
@@ -279,9 +279,8 @@ export default function CreateSessionForm({
       }
 
       if (mode === 'details') {
-        if (resetDraftOnLoad) localStorage.removeItem(draftKey);
-        const draft = resetDraftOnLoad ? null : readSessionDraft(draftKey);
-        const defaultMeetingTime = readLastMeetingTime();
+        const draft = readSessionDraft(draftKey);
+        const defaultMeetingTime = readLastMeetingTime(userId);
         setTitle(draft?.title.trim() || 'Spelavond');
         setPlanningMode(draft?.planningMode ?? 'vote_dates');
         setGameSelectionMode(draft?.gameSelectionMode ?? 'players_pick');
@@ -308,6 +307,7 @@ export default function CreateSessionForm({
         return;
       }
 
+      setRevision(draft.revision ?? null);
       setTitle(draft.title.trim() || 'Spelavond');
       setPlanningMode(draft.planningMode);
       setGameSelectionMode(draft.gameSelectionMode);
@@ -397,7 +397,7 @@ export default function CreateSessionForm({
     return () => {
       cancelled = true;
     };
-  }, [backToPlanningHref, draftKey, editSessionId, mode, resetDraftOnLoad, router]);
+  }, [backToPlanningHref, draftKey, editSessionId, mode, router, userId]);
 
   useEffect(() => {
     if (mode !== 'details') return;
@@ -418,6 +418,14 @@ export default function CreateSessionForm({
       cancelled = true;
     };
   }, [mode]);
+
+  useEffect(() => {
+    if (initializing || mode === 'games' || editSessionId) return;
+    const timer = window.setTimeout(() => writeSessionDraft(draftKey, {
+      title, planningMode, gameSelectionMode, meetingTime, meetingLocation, dateOptions, extraQuestions
+    }), 200);
+    return () => window.clearTimeout(timer);
+  }, [initializing, mode, editSessionId, draftKey, title, planningMode, gameSelectionMode, meetingTime, meetingLocation, dateOptions, extraQuestions]);
 
   function toggleDate(date: string) {
     setDateOptions((current) => {
@@ -459,20 +467,28 @@ export default function CreateSessionForm({
         : draft.dateOptions;
 
       if (editSessionId) {
-        await api(`/api/sessions/${editSessionId}`, {
-          method: 'PATCH',
-          body: JSON.stringify({
-            title: draft.title,
-            date_options: payloadDateOptions,
-            collection_game_ids: selectedGameIds,
-            bgg_games: sessionOnlyGames.map((game) => ({ bgg_id: game.bggId, geek_type: game.geekType })),
-            planning_mode: draft.planningMode,
-            game_selection_mode: draft.gameSelectionMode,
-            meeting_time: draft.meetingTime,
-            meeting_location: draft.meetingLocation.trim() || null,
-            extra_questions: normalizedExtraQuestions.payload
-          })
+        const changes = {
+          expected_revision: revision,
+          title: draft.title,
+          date_options: payloadDateOptions,
+          collection_game_ids: selectedGameIds,
+          bgg_games: sessionOnlyGames.map((game) => ({ bgg_id: game.bggId, geek_type: game.geekType })),
+          planning_mode: draft.planningMode,
+          game_selection_mode: draft.gameSelectionMode,
+          meeting_time: draft.meetingTime,
+          meeting_location: draft.meetingLocation.trim() || null,
+          extra_questions: normalizedExtraQuestions.payload
+        };
+        const save = (confirmed: boolean) => api(`/api/sessions/${editSessionId}`, {
+          method: 'PATCH', body: JSON.stringify({ ...changes, confirm_removals: confirmed })
         });
+        try {
+          await save(false);
+        } catch (err) {
+          if (!(err instanceof ConfirmationRequired)) throw err;
+          if (!window.confirm(err.message)) return;
+          await save(true);
+        }
       } else {
         const data = await api<{ session: { id: string } }>('/api/sessions', {
           method: 'POST',
@@ -492,7 +508,7 @@ export default function CreateSessionForm({
         router.push(`/spelavond/voltooid?id=${data.session.id}`);
       }
 
-      localStorage.setItem(LAST_MEETING_TIME_KEY, draft.meetingTime);
+      localStorage.setItem(LAST_MEETING_TIME_KEY + '-' + userId, draft.meetingTime);
       localStorage.removeItem(draftKey);
       if (editSessionId) {
         router.push(`/spelavond/voltooid?id=${editSessionId}&bewerkt=1`);
@@ -526,6 +542,7 @@ export default function CreateSessionForm({
 
     const normalizedDateOptions = planningMode === 'fixed_day' ? (dateOptions[0] ? [dateOptions[0]] : []) : dateOptions;
     const draft: SessionDraft = {
+      revision,
       title: trimmedTitle,
       planningMode,
       gameSelectionMode,
@@ -536,7 +553,7 @@ export default function CreateSessionForm({
     };
 
     writeSessionDraft(draftKey, draft);
-    localStorage.setItem(LAST_MEETING_TIME_KEY, meetingTime);
+    localStorage.setItem(LAST_MEETING_TIME_KEY + '-' + userId, meetingTime);
     router.push(backToPlanningHref);
   }
 
@@ -615,6 +632,7 @@ export default function CreateSessionForm({
 
     const normalizedDateOptions = planningMode === 'fixed_day' ? [dateOptions[0]] : dateOptions;
     const draft: SessionDraft = {
+      revision,
       title: title.trim() || 'Spelavond',
       planningMode,
       gameSelectionMode,
@@ -709,7 +727,7 @@ export default function CreateSessionForm({
           <div className="page-subcard p-4">
             <p className="text-sm font-semibold text-slate-700">Planning keuze</p>
             <div className="mt-3 grid gap-2">
-              <label className={`cursor-pointer rounded-2xl border-2 px-4 py-3 ${planningMode === 'fixed_day' ? 'border-slate-950 bg-[#d8ff63]/45' : 'border-slate-950/10 bg-white/80'}`}>
+              <label className={`cursor-pointer rounded-2xl border-2 px-4 py-3 ${planningMode === 'fixed_day' ? 'border-slate-950 bg-[#ffe7a8]/45' : 'border-slate-950/10 bg-white/80'}`}>
                 <input
                   type="radio"
                   name="planning-mode"
@@ -721,7 +739,7 @@ export default function CreateSessionForm({
                 <p className="font-bold text-slate-900">Ik kies zelf 1 dag</p>
                 <p className="text-sm text-slate-600">Je kiest straks 1 datum waarop de spelavond plaatsvindt.</p>
               </label>
-              <label className={`cursor-pointer rounded-2xl border-2 px-4 py-3 ${planningMode === 'vote_dates' ? 'border-slate-950 bg-[#84d7ff]/35' : 'border-slate-950/10 bg-white/80'}`}>
+              <label className={`cursor-pointer rounded-2xl border-2 px-4 py-3 ${planningMode === 'vote_dates' ? 'border-slate-950 bg-[#d8e8e3]/35' : 'border-slate-950/10 bg-white/80'}`}>
                 <input
                   type="radio"
                   name="planning-mode"
@@ -739,7 +757,7 @@ export default function CreateSessionForm({
           <div className="page-subcard p-4">
             <p className="text-sm font-semibold text-slate-700">Spelkeuze</p>
             <div className="mt-3 grid gap-2">
-              <label className={`cursor-pointer rounded-2xl border-2 px-4 py-3 ${gameSelectionMode === 'no_preselect' ? 'border-slate-950 bg-[#ffc7b8]/55' : 'border-slate-950/10 bg-white/80'}`}>
+              <label className={`cursor-pointer rounded-2xl border-2 px-4 py-3 ${gameSelectionMode === 'no_preselect' ? 'border-slate-950 bg-[#fde3d9]/55' : 'border-slate-950/10 bg-white/80'}`}>
                 <input
                   type="radio"
                   name="game-mode"
@@ -751,7 +769,7 @@ export default function CreateSessionForm({
                 <p className="font-bold text-slate-900">Geen spel op voorhand kiezen.</p>
                 <p className="text-sm text-slate-600">Er worden geen spellen weergegeven bij deze spelavond.</p>
               </label>
-              <label className={`cursor-pointer rounded-2xl border-2 px-4 py-3 ${gameSelectionMode === 'host_pick' ? 'border-slate-950 bg-[#fff2bd]' : 'border-slate-950/10 bg-white/80'}`}>
+              <label className={`cursor-pointer rounded-2xl border-2 px-4 py-3 ${gameSelectionMode === 'host_pick' ? 'border-slate-950 bg-[#ffe7a8]' : 'border-slate-950/10 bg-white/80'}`}>
                 <input
                   type="radio"
                   name="game-mode"
@@ -763,7 +781,7 @@ export default function CreateSessionForm({
                 <p className="font-bold text-slate-900">Ik kies zelf de spellen.</p>
                 <p className="text-sm text-slate-600">Je selecteert straks zelf de spellen die gespeeld zullen worden.</p>
               </label>
-              <label className={`cursor-pointer rounded-2xl border-2 px-4 py-3 ${gameSelectionMode === 'players_pick' ? 'border-slate-950 bg-[#84d7ff]/35' : 'border-slate-950/10 bg-white/80'}`}>
+              <label className={`cursor-pointer rounded-2xl border-2 px-4 py-3 ${gameSelectionMode === 'players_pick' ? 'border-slate-950 bg-[#d8e8e3]/35' : 'border-slate-950/10 bg-white/80'}`}>
                 <input
                   type="radio"
                   name="game-mode"
@@ -878,7 +896,7 @@ export default function CreateSessionForm({
                     </div>
 
                     <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                      <label className={`cursor-pointer rounded-2xl border-2 px-4 py-3 ${!question.allowMultiple ? 'border-slate-950 bg-[#fff2bd]' : 'border-slate-950/10 bg-white/80'}`}>
+                      <label className={`cursor-pointer rounded-2xl border-2 px-4 py-3 ${!question.allowMultiple ? 'border-slate-950 bg-[#ffe7a8]' : 'border-slate-950/10 bg-white/80'}`}>
                         <input
                           type="radio"
                           name={`question-mode-${question.clientId}`}
@@ -889,7 +907,7 @@ export default function CreateSessionForm({
                         <p className="font-bold text-slate-900">1 antwoord</p>
                         <p className="text-sm text-slate-600">Elke deelnemer kiest precies 1 optie.</p>
                       </label>
-                      <label className={`cursor-pointer rounded-2xl border-2 px-4 py-3 ${question.allowMultiple ? 'border-slate-950 bg-[#84d7ff]/35' : 'border-slate-950/10 bg-white/80'}`}>
+                      <label className={`cursor-pointer rounded-2xl border-2 px-4 py-3 ${question.allowMultiple ? 'border-slate-950 bg-[#d8e8e3]/35' : 'border-slate-950/10 bg-white/80'}`}>
                         <input
                           type="radio"
                           name={`question-mode-${question.clientId}`}

@@ -13,6 +13,7 @@
     "db:reset": "prisma migrate reset"
   },
   "dependencies": {
+    "@clerk/localizations": "^3.37.11",
     "@clerk/nextjs": "^6.20.2",
     "@prisma/client": "^5.22.0",
     "fast-xml-parser": "^4.5.0",

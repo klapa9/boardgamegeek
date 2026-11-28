@@ -99,7 +99,6 @@ export function serializeSession(session: Session, dateOptions: SessionDateOptio
     title: session.title,
     meeting_time: session.meetingTime,
     meeting_location: session.meetingLocation,
-    organizer_user_profile_id: session.organizerUserProfileId,
     planning_mode: session.planningMode === 'fixed_day' ? 'fixed_day' : 'vote_dates',
     game_selection_mode: session.gameSelectionMode === 'host_pick'
       ? 'host_pick'
@@ -151,7 +150,6 @@ export function serializePlayer(player: Player) {
   return {
     id: player.id,
     session_id: player.sessionId,
-    user_profile_id: player.userProfileId,
     name: player.name,
     created_at: player.createdAt.toISOString()
   };
@@ -160,7 +158,6 @@ export function serializePlayer(player: Player) {
 export function serializeUserProfile(profile: UserProfile) {
   return {
     id: profile.id,
-    clerk_user_id: profile.clerkUserId,
     display_name: profile.displayName,
     created_at: profile.createdAt.toISOString(),
     updated_at: profile.updatedAt.toISOString()

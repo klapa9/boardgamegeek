@@ -27,6 +27,12 @@ export async function GET() {
     return NextResponse.json({ error: 'Je moet eerst inloggen om je collectie te bekijken.' }, { status: 401 });
   }
 
+  // De VPS draait één appproces. Een taak van voor deze processtart kan opnieuw gestart worden.
+  await prisma.collectionSyncState.updateMany({
+    where: { userProfileId: viewerProfile.id, syncInProgress: true, syncStartedAt: { lt: new Date(Date.now() - process.uptime() * 1000) } },
+    data: { syncInProgress: false, lastStatus: 'Synchronisatie onderbroken. Start opnieuw om je collectie bij te werken.' }
+  });
+
   const [games, groups, syncState, addedGames, removedGames] = await Promise.all([
     prisma.collectionGame.findMany({
       include: collectionGameInclude,

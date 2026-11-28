@@ -1,12 +1,11 @@
+import { settingsRevision } from '@/lib/session-revision';
+import { sessionAccess, unavailable } from '@/lib/session-access';
 import { NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { bggThingDetailsToSessionGameData, collectionGameInclude, collectionGameToSessionGameData, SessionGameData } from '@/lib/collection-games';
 import { fetchBggGamesForRequests, normalizeBggGameRequests, sessionGameKey } from '@/lib/bgg-game-details';
 import { serializeAvailability, serializeGame, serializePlayer, serializeRating, serializeSession, serializeSessionQuestion, serializeSessionQuestionAnswer, serializeUserProfile } from '@/lib/serializers';
-import { getCurrentUserProfile, getOrCreateUserProfile } from '@/lib/user-profile';
-import { ensureSessionOrganizerAccess, viewerIsOrganizer } from '@/lib/session-organizer';
 
 type GameSelectionMode = 'no_preselect' | 'host_pick' | 'players_pick';
 type NormalizedExtraQuestionOption = {
@@ -243,7 +242,7 @@ async function reconcileSessionQuestions(
   }
 }
 
-async function resetSessionGamesAndDates(
+async function reconcileSessionGamesAndDates(
   tx: Prisma.TransactionClient,
   sessionId: string,
   {
@@ -268,52 +267,39 @@ async function resetSessionGamesAndDates(
     gamesToCreate: SessionGameData[];
   }
 ) {
+  const current = await tx.session.findUniqueOrThrow({ where: { id: sessionId }, include: { games: true } });
+  const remainingDay = current.chosenDay && normalizedDateOptions.includes(current.chosenDay) ? current.chosenDay : null;
+  const keepVote = planningMode === 'vote_dates' && current.planningMode === planningMode && remainingDay;
   await tx.session.update({
     where: { id: sessionId },
-    data: {
-      title,
-      meetingTime,
-      meetingLocation,
-      planningMode,
-      gameSelectionMode,
-      chosenDay,
-      chosenGameId: null,
-      locked
-    }
+    data: { title, meetingTime, meetingLocation, planningMode, gameSelectionMode,
+      chosenDay: keepVote ? remainingDay : chosenDay, locked: keepVote ? current.locked : locked }
   });
+  const obsoleteDates = { sessionId, date: { notIn: normalizedDateOptions } };
+  await tx.sessionDateOption.deleteMany({ where: obsoleteDates });
+  await tx.availability.deleteMany({ where: { sessionId, day: { notIn: normalizedDateOptions } } });
+  await tx.sessionDateOption.createMany({ data: normalizedDateOptions.map(date => ({ sessionId, date })), skipDuplicates: true });
 
-  await tx.availability.deleteMany({ where: { sessionId } });
-  await tx.rating.deleteMany({ where: { sessionId } });
-  await tx.sessionDateOption.deleteMany({ where: { sessionId } });
-  await tx.game.deleteMany({ where: { sessionId } });
-
-  await tx.sessionDateOption.createMany({
-    data: normalizedDateOptions.map((date) => ({ sessionId, date }))
-  });
-
-  const createdGames = [];
+  const existing = new Map(current.games.map(game => [sessionGameKey(game), game]));
+  const retained: string[] = [];
   for (const game of gamesToCreate) {
-    createdGames.push(await tx.game.create({ data: { sessionId, ...game } }));
+    const match = existing.get(sessionGameKey(game));
+    const saved = match ?? await tx.game.create({ data: { sessionId, ...game } });
+    retained.push(saved.id);
   }
+  const chosenGameId = gameSelectionMode === 'host_pick' && retained.length === 1 ? retained[0]
+    : current.chosenGameId && retained.includes(current.chosenGameId) ? current.chosenGameId : null;
+  await tx.session.update({ where: { id: sessionId }, data: { chosenGameId } });
+  await tx.game.deleteMany({ where: { sessionId, id: { notIn: retained } } });
 
-  if (gameSelectionMode === 'host_pick' && createdGames.length === 1) {
-    await tx.session.update({
-      where: { id: sessionId },
-      data: { chosenGameId: createdGames[0].id }
-    });
-  }
 }
 
 export async function GET(_: Request, { params }: { params: { id: string } }) {
-  const { userId } = await auth();
-  const session = await prisma.session.findUnique({
-    where: { id: params.id },
-    include: { dateOptions: { orderBy: { date: 'asc' } } }
-  });
-  if (!session) return NextResponse.json({ error: 'Sessie niet gevonden.' }, { status: 404 });
-
-  const viewerProfile = userId ? await getOrCreateUserProfile(userId) : null;
-
+  const access = await sessionAccess(params.id);
+  if (!access) return unavailable();
+  const { profile: viewerProfile } = access;
+  const dateOptions = await prisma.sessionDateOption.findMany({ where: { sessionId: params.id }, orderBy: { date: 'asc' } });
+  const session = { ...access.session, dateOptions };
   const [players, games, availability, ratings, questions, questionAnswers] = await Promise.all([
     prisma.player.findMany({ where: { sessionId: params.id }, orderBy: { createdAt: 'asc' } }),
     prisma.game.findMany({ where: { sessionId: params.id }, orderBy: { createdAt: 'asc' } }),
@@ -346,13 +332,20 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
     questions: questions.map((question) => serializeSessionQuestion(question, question.options)),
     question_answers: questionAnswers.map(serializeSessionQuestionAnswer),
     viewer_profile: viewerProfile ? serializeUserProfile(viewerProfile) : null,
-    viewer_player_id: viewerProfile ? players.find((player) => player.userProfileId === viewerProfile.id)?.id ?? null : null,
-    viewer_is_organizer: viewerIsOrganizer(session, viewerProfile?.id ?? null)
+    viewer_player_id: access.player?.id ?? null,
+    settings_revision: access.organizer ? settingsRevision(session, dateOptions, games, questions) : null,
+    invitations: access.organizer ? await prisma.sessionInvitation.findMany({
+      where: { sessionId: params.id, revokedAt: null, expiresAt: { gt: new Date() } },
+      select: { id: true, createdAt: true }, orderBy: { createdAt: 'desc' }
+    }) : [],
+    viewer_is_organizer: access.organizer
   });
 }
 
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   const body = await request.json().catch(() => ({}));
+  const viewer = await sessionAccess(params.id);
+  if (!viewer) return unavailable();
   const session = await prisma.session.findUnique({
     where: { id: params.id },
     include: { dateOptions: true }
@@ -364,7 +357,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       return NextResponse.json({ error: 'De planning ligt vast. Heropen de planning om datumopties toe te voegen.' }, { status: 400 });
     }
 
-    const viewerProfile = await getCurrentUserProfile();
+    const viewerProfile = viewer.profile;
     if (!viewerProfile) {
       return NextResponse.json({ error: 'Log eerst in om datumopties toe te voegen.' }, { status: 401 });
     }
@@ -411,9 +404,8 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     return NextResponse.json({ session: serializeSession(updated, updated.dateOptions) });
   }
 
-  const access = await ensureSessionOrganizerAccess(session);
-  if (!access.ok) return NextResponse.json({ error: 'Alleen de organisator mag dit aanpassen.' }, { status: 403 });
-  const viewerProfile = access.viewerProfile;
+  if (!viewer.organizer) return NextResponse.json({ error: 'Alleen de organisator mag dit aanpassen.' }, { status: 403 });
+  const viewerProfile = viewer.profile;
   if (!viewerProfile) return NextResponse.json({ error: 'Je moet eerst inloggen om deze actie uit te voeren.' }, { status: 401 });
 
   const isSettingsUpdate = (
@@ -463,36 +455,69 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       : [];
     const bggGames = bggGameRequests.length ? await fetchBggGamesForRequests(bggGameRequests, 'session-update') : [];
 
+    if (collectionGames.length !== new Set(collectionGameIds).size || bggGames.length !== bggGameRequests.length) {
+      return NextResponse.json({ error: 'De spelselectie kon niet volledig geladen worden. Probeer opnieuw.' }, { status: 409 });
+    }
     const gamesToCreate = Array.from(new Map([
       ...collectionGames.map((game) => [sessionGameKey(game), collectionGameToSessionGameData(game)] as const),
       ...bggGames.map((game) => [sessionGameKey(game), bggThingDetailsToSessionGameData(game)] as const)
     ]).values());
 
-    const updatedSession = await prisma.$transaction(async (tx) => {
-      await resetSessionGamesAndDates(tx, params.id, {
-        title,
-        meetingTime,
-        meetingLocation,
-        planningMode,
-        gameSelectionMode,
-        chosenDay,
-        locked,
-        normalizedDateOptions,
-        gamesToCreate
-      });
+    try {
+      const updatedSession = await prisma.$transaction(async (tx) => {
+        const latest = await tx.session.findUniqueOrThrow({ where: { id: params.id }, include: {
+          dateOptions: true, games: true, questions: { include: { options: true } }
+        } });
+        const revision = settingsRevision(latest, latest.dateOptions, latest.games, latest.questions);
+        if (body.expected_revision !== revision) return { conflict: true } as const;
+        const keys = new Set(gamesToCreate.map(sessionGameKey));
+        const removed = [
+          ...latest.dateOptions.filter(date => !normalizedDateOptions.includes(date.date)).map(date => date.date),
+          ...latest.games.filter(game => !keys.has(sessionGameKey(game))).map(game => game.title)
+        ];
+        if (extraQuestions !== null) for (const question of latest.questions) {
+          const next = extraQuestions.find(q => q.id === question.id);
+          if (!next) removed.push(question.prompt);
+          else {
+            removed.push(...question.options.filter(option => !next.options.some(o => o.id === option.id)).map(option => option.label));
+            if (question.allowMultiple && !next.allowMultiple) removed.push(question.prompt + ' (meerdere antwoorden)');
+          }
+        }
+        if (removed.length && body.confirm_removals !== true) return { removed } as const;
+        await reconcileSessionGamesAndDates(tx, params.id, {
+          title,
+          meetingTime,
+          meetingLocation,
+          planningMode,
+          gameSelectionMode,
+          chosenDay,
+          locked,
+          normalizedDateOptions,
+          gamesToCreate
+        });
 
-      if (extraQuestions !== null) {
-        await reconcileSessionQuestions(tx, params.id, extraQuestions);
+        if (extraQuestions !== null) {
+          await reconcileSessionQuestions(tx, params.id, extraQuestions);
+        }
+
+        return tx.session.findUnique({
+          where: { id: params.id },
+          include: { dateOptions: { orderBy: { date: 'asc' } } }
+        });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      if (!updatedSession) return unavailable();
+      if ('conflict' in updatedSession) return NextResponse.json({ error: 'De avond is intussen gewijzigd. Open de instellingen opnieuw.' }, { status: 409 });
+      if ('removed' in updatedSession) return NextResponse.json({
+        error: 'Deze onderdelen verdwijnen, samen met de bijbehorende reacties of keuzes: ' + updatedSession.removed.join(', ') + '. Doorgaan?',
+        confirmation_required: true
+      }, { status: 409 });
+      return NextResponse.json({ session: serializeSession(updatedSession, updatedSession.dateOptions) });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2034') {
+        return NextResponse.json({ error: 'Er is tegelijk een wijziging opgeslagen. Open de instellingen opnieuw.' }, { status: 409 });
       }
-
-      return tx.session.findUnique({
-        where: { id: params.id },
-        include: { dateOptions: { orderBy: { date: 'asc' } } }
-      });
-    });
-
-    if (!updatedSession) return NextResponse.json({ error: 'Sessie niet gevonden.' }, { status: 404 });
-    return NextResponse.json({ session: serializeSession(updatedSession, updatedSession.dateOptions) });
+      throw err;
+    }
   }
 
   let chosenDayUpdate: string | null | undefined;
@@ -559,6 +584,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
         }
       });
 
+      await tx.availability.deleteMany({ where: { sessionId: params.id, day: dateToRemove } });
       const removingChosenDay = session.chosenDay === dateToRemove;
       if (removingChosenDay) {
         await tx.session.update({
@@ -603,14 +629,9 @@ export async function PATCH(request: Request, { params }: { params: { id: string
 }
 
 export async function DELETE(request: Request, { params }: { params: { id: string } }) {
-  const session = await prisma.session.findUnique({
-    where: { id: params.id },
-    select: { id: true, organizerUserProfileId: true }
-  });
-
-  if (!session) return NextResponse.json({ error: 'Sessie niet gevonden.' }, { status: 404 });
-  const access = await ensureSessionOrganizerAccess(session);
-  if (!access.ok) return NextResponse.json({ error: 'Alleen de organisator mag deze spelavond verwijderen.' }, { status: 403 });
+  const access = await sessionAccess(params.id);
+  if (!access) return unavailable();
+  if (!access.organizer) return NextResponse.json({ error: 'Alleen de organisator mag deze spelavond verwijderen.' }, { status: 403 });
 
   await prisma.session.delete({ where: { id: params.id } });
   return NextResponse.json({ ok: true });

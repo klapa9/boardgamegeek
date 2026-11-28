@@ -1,3 +1,5 @@
+import { auth } from '@clerk/nextjs/server';
+import { redirect } from 'next/navigation';
 import CreateSessionForm from '@/components/CreateSessionForm';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
@@ -5,7 +7,9 @@ import { privatePageMetadata } from '@/lib/seo';
 
 export const metadata = privatePageMetadata;
 
-export default function GameSelectionPage({ searchParams }: { searchParams?: { bewerk?: string } }) {
+export default async function GameSelectionPage({ searchParams }: { searchParams?: { bewerk?: string } }) {
+  const { userId } = await auth();
+  if (!userId) redirect('/sign-in');
   const editSessionId = searchParams?.bewerk?.trim() || null;
   const planningHref = editSessionId ? `/planning?bewerk=${editSessionId}` : '/planning';
   const isEditMode = Boolean(editSessionId);
@@ -20,7 +24,7 @@ export default function GameSelectionPage({ searchParams }: { searchParams?: { b
           </Link>
           <p className="page-chip mb-3 mt-4 w-fit">{isEditMode ? 'Spelavond wijzigen' : 'Nieuwe spelavond'}</p>
           <h1 className="font-poster text-4xl uppercase leading-none text-slate-950 md:text-6xl">Stap 3: Spelkeuze</h1>
-          <CreateSessionForm mode="games" editSessionId={editSessionId} />
+          <CreateSessionForm key={userId} userId={userId} mode="games" editSessionId={editSessionId} />
         </section>
       </div>
     </main>

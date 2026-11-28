@@ -82,17 +82,15 @@ export default function ProfileLauncher() {
 
   return (
     <SignedIn>
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-40 px-4 py-4">
-        <div className="mx-auto flex max-w-6xl justify-end">
+      <div>
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="neo-button neo-button-secondary pointer-events-auto rounded-full bg-[rgba(132,215,255,0.95)] px-4 py-2.5 text-sm font-black shadow-soft backdrop-blur"
+            className="neo-button neo-button-primary text-sm"
           >
             <UserRound size={17} />
-            <span className="max-w-[10rem] truncate">{buttonLabel}</span>
+            <span className="max-w-[8rem] truncate">{buttonLabel}</span>
           </button>
-        </div>
       </div>
 
       {open && (

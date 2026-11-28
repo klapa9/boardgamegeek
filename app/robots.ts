@@ -3,6 +3,9 @@ import { siteConfig } from '@/lib/seo';
 
 const disallowedPaths = [
   '/api/',
+  '/s/',
+  '/gast/',
+  '/uitnodiging/',
   '/bgg',
   '/collectie',
   '/games',

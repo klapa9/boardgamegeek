@@ -3,11 +3,9 @@
 import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 
-function sessionDraftKey(editSessionId?: string | null) {
-  return editSessionId ? `gsk-session-draft-${editSessionId}` : 'gsk-session-draft';
-}
+import { sessionDraftKey } from '@/lib/session-draft';
 
-export default function BackToHomeButton({ editSessionId = null }: { editSessionId?: string | null }) {
+export default function BackToHomeButton({ userId, editSessionId = null }: { userId: string; editSessionId?: string | null }) {
   const router = useRouter();
 
   function handleClick() {
@@ -19,7 +17,7 @@ export default function BackToHomeButton({ editSessionId = null }: { editSession
       return;
     }
 
-    localStorage.removeItem(sessionDraftKey(editSessionId));
+    localStorage.removeItem(sessionDraftKey(userId, editSessionId));
     router.push('/');
   }
 

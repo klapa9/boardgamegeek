@@ -1,13 +1,13 @@
 import type { Metadata } from 'next';
 
 export const siteConfig = {
-  name: 'boardgamecrew.nl',
-  url: 'https://boardgamecrew.nl',
-  locale: 'nl_NL',
+  name: 'My Games · Vermeulen Games',
+  url: new URL(process.env.NEXT_PUBLIC_COLLECTION_URL ?? 'https://collection.vermeulengames.com').origin,
+  locale: 'nl_BE',
   defaultTitle: 'Bordspelavond plannen en je spellenverzameling beheren',
   description:
     'Plan bordspelavonden, verzamel beschikbaarheid, laat vrienden stemmen op spellen en houd je bordspellenverzameling overzichtelijk.',
-  ogImage: '/branding/boardgamecrew-full.png'
+  ogImage: '/brand/og-standaard.png'
 } as const;
 
 type SeoMetadataInput = {

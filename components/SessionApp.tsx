@@ -6,10 +6,10 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { SignIn, useUser } from '@clerk/nextjs';
 import { ArrowLeft, CalendarDays, Check, Dice5, Lock, Plus, Share2, Trash2, Trophy, Unlock, UserRound, X } from 'lucide-react';
 import { api, loadSessionBundle } from '@/lib/api';
-import { AvailabilityDto, BggSearchResult, GameDto, PlayerDto, RatingDto, SessionDto, SessionQuestionAnswerDto, SessionQuestionDto, UserProfileDto } from '@/lib/types';
-import { sessionUrl } from '@/lib/session-link';
+import { AvailabilityDto, BggSearchResult, GameDto, PlayerDto, RatingDto, SessionBundle, SessionDto, SessionQuestionAnswerDto, SessionQuestionDto, UserProfileDto } from '@/lib/types';
 import DateOptionCalendar from './DateOptionCalendar';
 import GameCollectionPicker from './GameCollectionPicker';
+import CollectionBggSearch from './CollectionBggSearch';
 import NativeTimeInput from './NativeTimeInput';
 import ProgressiveGameImage from './ProgressiveGameImage';
 
@@ -93,9 +93,7 @@ function sliderScore(score: number | null) {
   ), SCORE_OPTIONS[0]);
 }
 
-function playerKey(sessionId: string) {
-  return `gsk-player-${sessionId}`;
-}
+
 
 function formatGameMeta(game: GameDto) {
   return [
@@ -248,6 +246,7 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const { isLoaded: isClerkLoaded, isSignedIn } = useUser();
+  const [invitations, setInvitations] = useState<SessionBundle["invitations"]>([]);
   const [session, setSession] = useState<SessionDto | null>(null);
   const [players, setPlayers] = useState<PlayerDto[]>([]);
   const [games, setGames] = useState<GameDto[]>([]);
@@ -273,7 +272,7 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
   const [addDatesOpen, setAddDatesOpen] = useState(false);
   const [selectedAddDates, setSelectedAddDates] = useState<string[]>([]);
   const [addDatesSaving, setAddDatesSaving] = useState(false);
-  const [shareModal, setShareModal] = useState<{ title: string; text: string } | null>(null);
+  const [shareModal, setShareModal] = useState<{ title: string; personal: boolean } | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [shareTextValue, setShareTextValue] = useState('');
   const [sharing, setSharing] = useState(false);
@@ -412,15 +411,15 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
       setQuestionAnswers(data.question_answers);
       setViewerProfile(data.viewer_profile);
       setViewerIsOrganizer(data.viewer_is_organizer);
-      if (data.viewer_player_id) {
-        localStorage.setItem(playerKey(sessionId), data.viewer_player_id);
-        setCurrentPlayerId(data.viewer_player_id);
-      }
+      setInvitations(data.invitations);
+      setCurrentPlayerId(data.viewer_player_id);
       setError(null);
       if (showMessage) setMessage('Alles is bijgewerkt.');
       return data;
     } catch (err) {
       if (requestId !== refreshRequestIdRef.current) return null;
+      setSession(null);
+      setCurrentPlayerId(null);
       setError(err instanceof Error ? err.message : 'Sessie laden mislukt.');
       return null;
     } finally {
@@ -431,7 +430,6 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
   }
 
   useEffect(() => {
-    setCurrentPlayerId(localStorage.getItem(playerKey(sessionId)));
     refresh(false);
     const interval = window.setInterval(() => refresh(false), SESSION_REFRESH_INTERVAL_MS);
     const handleProfileUpdated = () => {
@@ -520,7 +518,7 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     if (!session || initialShareIntentHandled.current) return;
     if (searchParams.get('share') !== 'invite') return;
-    if (!viewerIsOrganizer || view !== 'summary') return;
+    if (!viewerIsOrganizer) return;
     initialShareIntentHandled.current = true;
     void shareInvite();
     clearShareIntent();
@@ -730,7 +728,6 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
         method: 'POST',
         body: JSON.stringify(viewerProfile ? {} : { name: guestName })
       });
-      localStorage.setItem(playerKey(sessionId), data.player.id);
       setCurrentPlayerId(data.player.id);
       setNameInput('');
       if (!options?.silent) {
@@ -848,7 +845,6 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
     setSaving(true);
     try {
       await api(`/api/sessions/${sessionId}`, { method: 'DELETE' });
-      localStorage.removeItem(playerKey(sessionId));
       router.push('/spelavonden');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Spelavond verwijderen mislukt.');
@@ -1243,8 +1239,8 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
     const query = params.toString();
     router.replace(query ? `${pathname}?${query}` : pathname);
   }
-  function openShareModal(title: string, text: string) {
-    setShareModal({ title, text });
+  function openShareModal(title: string, text: string, personal = false) {
+    setShareModal({ title, personal });
     setShareTextValue(text);
     setError(null);
   }
@@ -1255,8 +1251,13 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
     const latest = await refresh(false);
     const sourceSession = latest?.session ?? session;
     const sourceGames = latest?.games ?? games;
-    const url = sessionUrl(window.location.origin, sessionId, sourceSession.title);
-    openShareModal('Spelavond delen', buildInviteTextFromSession(sourceSession, sourceGames, url));
+    try {
+      const invitation = await api<{ id: string; url: string }>(`/api/sessions/${sessionId}/invitations`, { method: 'POST' });
+      openShareModal('Spelavond delen', buildInviteTextFromSession(sourceSession, sourceGames, invitation.url));
+      await refresh(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Uitnodiging maken mislukt.');
+    }
   }
 
   function closeShareModal() {
@@ -1269,12 +1270,12 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
     if (!shareModal) return;
     setSharing(true);
     try {
-      if (shareSupported()) {
+      if (!shareModal.personal && shareSupported()) {
         await navigator.share({ text: shareTextValue });
         setMessage('Deelvenster geopend met je aangepaste bericht.');
       } else {
         await navigator.clipboard.writeText(shareTextValue);
-        setMessage('Je toestel ondersteunt direct delen niet. Het bericht is gekopieerd.');
+        setMessage(shareModal.personal ? 'Persoonlijke herstellink gekopieerd.' : 'Uitnodiging gekopieerd.');
       }
       setShareModal(null);
       setShareTextValue('');
@@ -1287,7 +1288,7 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
   }
 
   if (loading) return <main className="app-shell"><div className="mx-auto max-w-4xl px-4 py-8"><div className="page-card p-5">Laden...</div></div></main>;
-  if (!session) return <main className="app-shell"><div className="mx-auto max-w-4xl px-4 py-8"><div className="page-card p-5">Sessie niet gevonden.</div></div></main>;
+  if (!session) return <main className="app-shell"><div className="mx-auto max-w-4xl px-4 py-8"><div className="page-card p-5">{error || 'Spelavond niet beschikbaar.'}</div></div></main>;
 
   const summaryParts = [`${players.length} speler${players.length === 1 ? '' : 's'}`];
   if (chosenGame) summaryParts.push(chosenGame.title);
@@ -1404,7 +1405,7 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
                 <CalendarDays size={20} />
               </button>
             )}
-            {view === 'summary' && (
+            {isAdmin && view === 'summary' && (
               <button type="button" onClick={shareInvite} className="neo-button neo-button-ghost p-3" title="Spelavond delen">
                 <Share2 size={20} />
               </button>
@@ -1412,6 +1413,24 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
           </div>
         </div>
         {isAdmin && <p className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">Je bent organisator van deze spelavond.</p>}
+        {isAdmin && invitations.length > 0 && <details className="mt-4">
+          <summary className="cursor-pointer font-bold">Actieve uitnodigingen ({invitations.length})</summary>
+          {invitations.map(invite => <div key={invite.id} className="mt-2 flex items-center justify-between gap-3">
+            <span>{new Date(invite.createdAt).toLocaleString('nl-BE')}</span>
+            <button className="neo-button neo-button-danger" onClick={async () => {
+              if (!window.confirm('Deze uitnodigingslink intrekken?')) return;
+              try {
+                await api(`/api/sessions/${sessionId}/invitations/${invite.id}`, { method: 'DELETE' });
+                await refresh(false);
+              } catch (err) { setError(err instanceof Error ? err.message : 'Intrekken mislukt.'); }
+            }}>Intrekken</button></div>)}
+        </details>}
+        {currentPlayer && !viewerProfile && <button className="neo-button neo-button-ghost mt-4" onClick={async () => {
+          try {
+            const result = await api<{ url: string }>(`/api/sessions/${sessionId}/guest-recovery`, { method: 'POST' });
+            openShareModal('Je persoonlijke herstellink', result.url, true);
+          } catch (err) { setError(err instanceof Error ? err.message : 'Herstellink maken mislukt.'); }
+        }}>Bewaar mijn persoonlijke herstellink</button>}
         {!currentPlayer && !viewerProfile && (
           <div className="mt-5">
             <form onSubmit={joinSession} className="flex gap-2">
@@ -1773,7 +1792,7 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
                 isChosenDate
                   ? 'border-emerald-700 bg-emerald-50 text-emerald-950'
                   : selected
-                    ? 'border-slate-950 bg-[#d8ff63]/55 text-emerald-950'
+                    ? 'border-slate-950 bg-[#ffe7a8]/55 text-emerald-950'
                     : explicitlyUnavailable
                       ? 'border-slate-300 bg-slate-100 text-slate-700'
                       : unsure
@@ -1931,7 +1950,7 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
                           event.preventDefault();
                           toggleQuestionOption(question, option.id);
                         }}
-                        className={`rounded-2xl border px-4 py-3 ${selected ? 'border-slate-950 bg-[#d8ff63]/55 text-slate-950' : isChosen ? 'border-emerald-700 bg-emerald-50 text-emerald-950' : 'border-slate-200 bg-white text-slate-700'} ${canSelectOption ? 'cursor-pointer transition hover:border-slate-950/40 focus:outline-none focus:ring-2 focus:ring-slate-950/20' : ''}`}
+                        className={`rounded-2xl border px-4 py-3 ${selected ? 'border-slate-950 bg-[#ffe7a8]/55 text-slate-950' : isChosen ? 'border-emerald-700 bg-emerald-50 text-emerald-950' : 'border-slate-200 bg-white text-slate-700'} ${canSelectOption ? 'cursor-pointer transition hover:border-slate-950/40 focus:outline-none focus:ring-2 focus:ring-slate-950/20' : ''}`}
                       >
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                           <div className={`text-left ${canSelectOption ? '' : 'opacity-60'}`}>
@@ -2118,7 +2137,7 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
         <section className="page-card p-5">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2"><Trophy size={20} /><h2 className="text-xl font-black">Welk spel gaan we spelen?</h2></div>
-            <div>
+            {session.game_selection_mode === 'players_pick' && <div>
               <button
                 type="button"
                 onClick={openAddGamesModal}
@@ -2128,7 +2147,7 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
               >
                 <Plus size={18} /> Spellen toevoegen
               </button>
-            </div>
+            </div>}
           </div>
           {winner && (
             <div className="page-card-dark mb-4 p-5">
@@ -2269,7 +2288,8 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
               </button>
             </div>
             <div className="modal-scroll-area min-h-0 flex-1 overflow-y-auto px-5 py-4">
-              <GameCollectionPicker
+              {!viewerProfile ? <CollectionBggSearch mode="select" title="Zoek een spel" subtitle="Stel een bordspel voor deze avond voor."
+                existingBggIds={existingBggIds} onResultSelect={result => { void addBggGameToSession(result).catch(() => undefined); }} /> : <GameCollectionPicker
                 selectedIds={selectedAddGameIds}
                 onSelectedIdsChange={setSelectedAddGameIds}
                 disabledTitles={existingGameTitles}
@@ -2284,7 +2304,7 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
                 title="Zoek en selecteer spellen"
                 subtitle="Vink alle spellen aan die je wil toevoegen."
                 maxHeightClassName="max-h-[26rem]"
-              />
+              />}
             </div>
             <div className="shrink-0 flex flex-col gap-2 border-t border-slate-950/10 bg-white/40 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm text-slate-500">{selectedAddGameIds.length} spel{selectedAddGameIds.length === 1 ? '' : 'len'} geselecteerd</p>
@@ -2312,7 +2332,7 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
               <div>
                 <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">Bericht controleren</p>
                 <h3 id="share-modal-title" className="mt-1 font-poster text-3xl uppercase leading-none text-slate-950">{shareModal.title}</h3>
-                <p className="mt-1 text-sm text-slate-700">Pas het bericht eventueel aan voordat je het deelt.</p>
+                <p className="mt-1 text-sm text-slate-700">{shareModal.personal ? 'Bewaar deze link voor jezelf. Hiermee kan je jouw reactie op een ander toestel openen.' : 'Pas het bericht eventueel aan voordat je het deelt.'}</p>
               </div>
               <button type="button" onClick={closeShareModal} disabled={sharing} className="neo-button neo-button-ghost p-3 text-slate-600 disabled:opacity-50" title="Sluiten">
                 <X size={20} />
@@ -2322,6 +2342,7 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
               <label className="text-sm font-bold text-slate-700" htmlFor="share-message">Deelbericht</label>
               <textarea
                 id="share-message"
+                readOnly={shareModal.personal}
                 value={shareTextValue}
                 onChange={(event) => setShareTextValue(event.target.value)}
                 className="neo-input mt-2 min-h-[16rem] resize-y whitespace-pre-wrap text-sm leading-6"
@@ -2330,7 +2351,7 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
             <div className="flex flex-col gap-2 border-t border-slate-950/10 bg-white/40 px-5 py-4 sm:flex-row sm:items-center sm:justify-end">
               <button type="button" onClick={closeShareModal} disabled={sharing} className="neo-button neo-button-ghost disabled:opacity-50">Sluiten</button>
               <button type="button" onClick={confirmShareText} disabled={sharing || !shareTextValue.trim()} className="neo-button neo-button-primary disabled:opacity-50">
-                <Share2 size={18} /> {sharing ? 'Delen...' : 'Delen'}
+                <Share2 size={18} /> {shareModal.personal ? 'Kopieer herstellink' : sharing ? 'Delen...' : 'Delen'}
               </button>
             </div>
           </div>

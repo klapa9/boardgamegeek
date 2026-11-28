@@ -80,10 +80,10 @@ function normalizeExtraQuestions(value: unknown): NormalizedExtraQuestion[] | nu
 }
 
 function defaultDateOptions() {
-  const today = new Date();
+  const brusselsDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Brussels' }).format(new Date());
+  const start = Date.parse(brusselsDay + 'T00:00:00Z');
   return Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(today);
-    date.setDate(today.getDate() + index);
+    const date = new Date(start + index * 86400000);
     return date.toISOString().slice(0, 10);
   });
 }

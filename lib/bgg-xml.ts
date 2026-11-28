@@ -1,4 +1,4 @@
-import { XMLParser } from 'fast-xml-parser';
+import { XMLParser, XMLValidator } from 'fast-xml-parser';
 
 export type BggRank = {
   id: number | null;
@@ -156,24 +156,28 @@ function ranksFromStatistics(ranks: unknown): BggRank[] {
 }
 
 export function parseCollectionSeeds(xml: string): CollectionSeed[] {
+  const invalid = () => new Error('Onvolledige BGG-collectie. Je bestaande collectie blijft beschikbaar.');
+  if (!xml.trim() || XMLValidator.validate(xml) !== true) throw invalid();
   const parsed = parser.parse(xml);
-  const items = asArray<Record<string, unknown>>(parsed.items?.item as Record<string, unknown>[] | Record<string, unknown> | undefined);
-
-  return items
-    .filter((item) => {
-      const status = item.status as Record<string, unknown> | undefined;
-      if (!status || typeof status.own === 'undefined') return true;
-      return String(status.own) === '1';
-    })
-    .map((item) => ({
-      bggId: Number(item.objectid),
-      title: text(item.name) ?? 'Onbekend spel',
-      yearPublished: num(item.yearpublished)
-    }))
-    .filter((item) => Number.isFinite(item.bggId) && item.title !== 'Onbekend spel');
+  if (!parsed.items || typeof parsed.items !== 'object') throw invalid();
+  const items = asArray<Record<string, unknown>>(parsed.items.item);
+  const count = parsed.items.totalitems;
+  if (count !== undefined && Number(count) !== items.length) throw invalid();
+  if (!items.length && Number(count) !== 0) throw invalid();
+  const result: CollectionSeed[] = [];
+  for (const item of items) {
+    const status = item.status as Record<string, unknown> | undefined;
+    if (status?.own !== undefined && String(status.own) !== '1') continue;
+    const bggId = Number(item.objectid);
+    const title = typeof item.name === 'number' ? String(item.name) : text(item.name);
+    if (!Number.isSafeInteger(bggId) || bggId < 1 || !title) throw invalid();
+    result.push({ bggId, title, yearPublished: num(item.yearpublished) });
+  }
+  return result;
 }
 
 export function parseThingDetails(xml: string): BggThingDetails[] {
+  if (XMLValidator.validate(xml) !== true) throw new Error('BGG leverde onvolledige speldetails.');
   const parsed = parser.parse(xml);
   const items = asArray<Record<string, unknown>>(parsed.items?.item as Record<string, unknown>[] | Record<string, unknown> | undefined);
 
