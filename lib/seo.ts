@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 
 export const siteConfig = {
-  name: 'My Games · Vermeulen Games',
-  url: new URL(process.env.NEXT_PUBLIC_COLLECTION_URL ?? 'https://collection.vermeulengames.com').origin,
+  name: 'My Games',
+  brand: 'Vermeulen Games',
+  url: new URL(process.env.NEXT_PUBLIC_COLLECTION_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://collection.vermeulengames.com').origin,
+  mainSiteUrl: new URL(process.env.NEXT_PUBLIC_WEBSITE_URL || 'https://vermeulengames.com').origin,
   locale: 'nl_BE',
   defaultTitle: 'Bordspelavond plannen en je spellenverzameling beheren',
   description:
@@ -79,7 +81,12 @@ export function getHomeStructuredData() {
       name: siteConfig.name,
       url: siteConfig.url,
       inLanguage: 'nl',
-      description: siteConfig.description
+      description: siteConfig.description,
+      publisher: {
+        '@type': 'Organization',
+        name: siteConfig.brand,
+        url: siteConfig.mainSiteUrl
+      }
     },
     {
       '@context': 'https://schema.org',

@@ -1,7 +1,7 @@
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
 import { NextResponse } from 'next/server';
 
-const collectionOrigin = new URL(process.env.NEXT_PUBLIC_COLLECTION_URL ?? 'https://collection.vermeulengames.com').origin;
+const collectionOrigin = new URL(process.env.NEXT_PUBLIC_COLLECTION_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://collection.vermeulengames.com').origin;
 const homeOrigin = new URL(process.env.NEXT_PUBLIC_WEBSITE_URL ?? 'https://vermeulengames.com').origin;
 const signInUrl = process.env.NEXT_PUBLIC_CLERK_SIGN_IN_URL || '/sign-in';
 const isProtected = createRouteMatcher(['/admin(.*)', '/bgg(.*)', '/collectie(.*)', '/games(.*)', '/planning(.*)', '/spelavond', '/spelavond/(.*)', '/spelavonden(.*)', '/spelkeuze(.*)']);

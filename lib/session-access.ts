@@ -1,4 +1,5 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { digest, existingGuest, validToken } from './guest-access';
+export { digest, newToken, validToken } from './guest-access';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { prisma } from './db';
@@ -6,9 +7,6 @@ import { getCurrentUserProfile } from './user-profile';
 import { siteConfig } from './seo';
 
 const secure = new URL(siteConfig.url).protocol === 'https:';
-export const newToken = () => randomBytes(32).toString('base64url');
-export const digest = (token: string) => createHash('sha256').update(token).digest('hex');
-export const validToken = (token: string | undefined): token is string => !!token && /^[\w-]{43}$/.test(token);
 export const unavailable = () => NextResponse.json({ error: 'Deze spelavond is niet beschikbaar. Vraag de organisator om een nieuwe uitnodiging.' }, { status: 404 });
 
 function cookieName(kind: 'gast' | 'invite', id: string) {
@@ -25,18 +23,20 @@ export function setBrowserToken(response: NextResponse, kind: 'gast' | 'invite',
 export async function sessionAccess(id: string) {
   const [profile, session] = await Promise.all([getCurrentUserProfile(), prisma.session.findUnique({ where: { id } })]);
   if (!session) return null;
-  const guest = browserToken('gast', id);
-  const player = profile
-    ? await prisma.player.findUnique({ where: { sessionId_userProfileId: { sessionId: id, userProfileId: profile.id } } })
-    : guest ? await prisma.player.findFirst({ where: { sessionId: id, guestTokenHash: digest(guest), userProfileId: null } }) : null;
+  const accountPlayer = profile ? await prisma.player.findUnique({
+    where: { sessionId_userProfileId: { sessionId: id, userProfileId: profile.id } }
+  }) : null;
+  const guest = accountPlayer ? null : await existingGuest(id, browserToken('gast', id));
+  const player = profile ? accountPlayer : guest;
   const organizer = !!profile && session.organizerUserProfileId === profile.id;
-  if (organizer || player) return { session, profile, player, organizer };
+  const access = { session, profile, player, organizer, claimableGuest: profile && !accountPlayer ? guest : null };
+  if (organizer || player || access.claimableGuest) return access;
   const invite = browserToken('invite', id);
   if (!invite) return null;
   const active = await prisma.sessionInvitation.findFirst({
     where: { sessionId: id, tokenHash: digest(invite), revokedAt: null, expiresAt: { gt: new Date() } }, select: { id: true }
   });
-  return active ? { session, profile, player, organizer } : null;
+  return active ? access : null;
 }
 
 // Per proces voor de huidige VPS met één appcontainer. Vertrouw geen doorgestuurde client-IP.

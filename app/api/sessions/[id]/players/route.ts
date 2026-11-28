@@ -12,6 +12,17 @@ export async function POST(request: Request, { params }: Context) {
   const profile = access.profile;
   if (profile) {
     const player = await prisma.$transaction(async tx => {
+      if (access.claimableGuest) {
+        // Gelijktijdig bewezen account én gastcredential. Verwijder oude herstelrechten bij de koppeling.
+        const linked = await tx.player.updateMany({
+          where: { id: access.claimableGuest.id, sessionId: params.id, userProfileId: null, guestTokenHash: access.claimableGuest.guestTokenHash },
+          data: { userProfileId: profile.id, name: profile.displayName, guestTokenHash: null, recoveryHash: null, recoveryExpiresAt: null }
+        });
+        if (!linked.count) {
+          const concurrent = await tx.player.findUnique({ where: { sessionId_userProfileId: { sessionId: params.id, userProfileId: profile.id } } });
+          if (!concurrent) return null;
+        }
+      }
       const row = await tx.player.upsert({
         where: { sessionId_userProfileId: { sessionId: params.id, userProfileId: profile.id } },
         create: { sessionId: params.id, userProfileId: profile.id, name: profile.displayName }, update: { name: profile.displayName }
@@ -19,7 +30,7 @@ export async function POST(request: Request, { params }: Context) {
       await syncStoredUserGameRatingsForPlayer(tx, row.id, profile.id);
       return row;
     });
-    return NextResponse.json({ player: serializePlayer(player) });
+    return player ? NextResponse.json({ player: serializePlayer(player) }) : unavailable();
   }
   if (access.player) return NextResponse.json({ player: serializePlayer(access.player) });
   const credential = browserToken('gast', params.id);

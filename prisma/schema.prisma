@@ -80,6 +80,7 @@ model Player {
 
   @@index([sessionId])
   @@index([userProfileId])
+  @@index([sessionId, guestTokenHash])
   @@unique([sessionId, userProfileId])
 }
 

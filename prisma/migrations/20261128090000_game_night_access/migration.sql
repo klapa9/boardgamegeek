@@ -1,4 +1,4 @@
-ALTER TABLE "Player" ADD COLUMN "guestTokenHash" TEXT, ADD COLUMN "recoveryHash" TEXT, ADD COLUMN "recoveryExpiresAt" TIMESTAMP(3);
+ALTER TABLE "Player" ADD COLUMN "recoveryHash" TEXT, ADD COLUMN "recoveryExpiresAt" TIMESTAMP(3);
 CREATE UNIQUE INDEX "Player_guestTokenHash_key" ON "Player"("guestTokenHash");
 CREATE UNIQUE INDEX "Player_recoveryHash_key" ON "Player"("recoveryHash");
 CREATE TABLE "SessionInvitation" (

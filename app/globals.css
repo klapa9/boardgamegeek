@@ -5,23 +5,15 @@
 
 @font-face { font-family: Nunito; src: url('/fonts/nunito-sans.woff2') format('woff2'); font-weight: 400 800; font-display: swap; }
 @font-face { font-family: Bricolage; src: url('/fonts/bricolage-grotesque.woff2') format('woff2'); font-weight: 600 800; font-display: swap; }
-:root { color-scheme: light; --paper: #fffdf8; --ink: #14213d; --hot: #ffc857; --acid: #ffe7a8; --sky: #e4efec; }
+:root { --font-display: Bricolage; --font-body: Nunito; color-scheme: light; --paper: #fffdf8; --ink: #14213d; --hot: #ffc857; --acid: #ffe7a8; --sky: #e4efec; }
 html { background: #fff7ea; color: var(--ink); }
 body { font-family: Nunito, system-ui, sans-serif; min-height: 100vh; }
 button, input, select, textarea { font: inherit; }
 button:disabled { cursor: not-allowed; }
 :focus-visible { outline: 3px solid #a33f25; outline-offset: 3px; }
-.font-poster, .vg-title, .vg-brand, .vg-hero h1 { font-family: Bricolage, system-ui, sans-serif; font-weight: 800; letter-spacing: -.035em; }
+.font-poster, .vg-title, .vg-hero h1 { font-family: Bricolage, system-ui, sans-serif; font-weight: 800; letter-spacing: -.035em; }
 .font-poster.uppercase { text-transform: none; }
 .vg-wrap { max-width: 72rem; margin-inline: auto; padding-inline: clamp(1rem,4vw,3rem); }
-.vg-header, .vg-footer { background: #0c1529; color: #fff7ea; }
-.vg-bar, .vg-bar nav, .vg-footer .vg-wrap, .vg-brand { display: flex; align-items: center; gap: clamp(.65rem,2vw,1.5rem); }
-.vg-bar, .vg-footer .vg-wrap { justify-content: space-between; flex-wrap: wrap; padding-block: .9rem; }
-.vg-bar nav { flex-wrap: wrap; }
-.vg-bar nav a, .vg-footer a { padding-block: .5rem; font-weight: 800; }
-.vg-bar nav a:hover, .vg-footer a:hover { text-decoration: underline; }
-.vg-brand { font-size: 1.7rem; gap: .55rem; }
-.vg-footer .vg-wrap { padding-block: 2.5rem; }
 .vg-hero { background: #14213d; color: #fff7ea; }
 .vg-hero-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(2rem,5vw,5rem); align-items: center; padding-block: clamp(2.8rem,6vw,5.5rem); }
 .vg-hero h1 { font-size: clamp(3.1rem,6.5vw,5.5rem); line-height: .98; }

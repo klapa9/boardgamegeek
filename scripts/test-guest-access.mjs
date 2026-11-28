@@ -31,6 +31,11 @@ try {
     assert.equal(res.status, 303);
     return cookieJar(res);
   };
+  const legacy = randomBytes(32).toString('base64url');
+  const legacyPlayer = await prisma.player.create({ data: { sessionId: session.id, name: 'Bestaande gast',
+    guestTokenHash: createHash('sha256').update(legacy).digest('hex') } });
+  const retained = await request(path, 'GET', 'mg_guest_' + session.id + '=' + legacy);
+  assert.equal((await retained.json()).viewer_player_id, legacyPlayer.id);
   const guest = await open();
   const second = await open();
   const waiting = await open();

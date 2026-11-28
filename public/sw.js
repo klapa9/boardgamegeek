@@ -7,7 +7,7 @@ self.addEventListener('install', event => {
 });
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key =>
-    key !== CACHE_NAME && (key.startsWith('boardgamecrew-') || key.startsWith('my-games-public-'))
+    key !== CACHE_NAME && (key.startsWith('boardgamecrew-') || key.startsWith('my-games-web-') || key.startsWith('my-games-public-'))
   ).map(key => caches.delete(key)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', event => {

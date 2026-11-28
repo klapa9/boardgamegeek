@@ -1,10 +1,9 @@
 import { nlNL } from '@clerk/localizations';
-import Link from 'next/link';
-import Image from 'next/image';
+import SiteHeader from '@/components/SiteHeader';
+import SiteFooter from '@/components/SiteFooter';
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
 import { ClerkProvider } from '@clerk/nextjs';
-import ProfileLauncher from '@/components/ProfileLauncher';
 import PwaRegistration from '@/components/PwaRegistration';
 import { createMetadata, siteConfig } from '@/lib/seo';
 
@@ -60,14 +59,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <ClerkProvider localization={nlNL} appearance={{ variables: { colorPrimary: '#14213d', borderRadius: '1rem' } }}>
           <PwaRegistration />
-          <header className="vg-header"><div className="vg-wrap vg-bar">
-            <Link href="/" className="vg-brand"><Image src="/brand/beeldmerk-op-donker.svg" alt="" width={38} height={38} />My Games</Link>
-            <nav aria-label="My Games"><Link href="/spelavonden">Mijn spelavonden</Link><Link href="/collectie">Mijn collectie</Link><ProfileLauncher /></nav>
-          </div></header>
+          <SiteHeader />
           {children}
-          <footer className="vg-footer"><div className="vg-wrap"><a href={process.env.NEXT_PUBLIC_WEBSITE_URL || 'https://vermeulengames.com'} aria-label="Naar de hoofdsite van Vermeulen Games">
-            <Image src="/brand/logo-horizontaal-op-donker.svg" alt="Vermeulen Games" width={195} height={26} />
-          </a><Link href="/">My Games</Link></div></footer>
+          <SiteFooter />
         </ClerkProvider>
       </body>
     </html>
