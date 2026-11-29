@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
+import { parseCollectionSeeds } from '@/lib/bgg-xml';
 import { startCollectionSync } from '@/lib/bgg-sync';
 import { getCurrentUserProfile } from '@/lib/user-profile';
 
@@ -13,6 +14,10 @@ export async function POST(request: Request) {
   const requestedUsername = String(body.username ?? '').trim();
   const username = requestedUsername;
   const xml = String(body.xml ?? '').trim();
+  if (body.xml !== undefined) {
+    try { parseCollectionSeeds(xml); }
+    catch { return NextResponse.json({ error: 'Dit is geen volledige BGG-collectie. Controleer het XML-bestand.' }, { status: 400 }); }
+  }
   const replaceExisting = body.replace_existing === true;
 
   if (!username) {

@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { serializeSessionQuestion } from '@/lib/serializers';
-import { ensureSessionOrganizerAccess } from '@/lib/session-organizer';
+import { sessionAccess, unavailable } from '@/lib/session-access';
 
 export async function PATCH(request: Request, { params }: { params: { id: string; questionId: string } }) {
   const body = await request.json().catch(() => ({}));
+  const access = await sessionAccess(params.id);
+  if (!access) return unavailable();
   const question = await prisma.sessionQuestion.findFirst({
     where: {
       id: params.questionId,
@@ -25,8 +27,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     return NextResponse.json({ error: 'Vraag niet gevonden.' }, { status: 404 });
   }
 
-  const access = await ensureSessionOrganizerAccess(question.session);
-  if (!access.ok) {
+  if (!access.organizer) {
     return NextResponse.json({ error: 'Alleen de organisator mag dit aanpassen.' }, { status: 403 });
   }
 

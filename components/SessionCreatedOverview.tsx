@@ -267,7 +267,10 @@ export default function SessionCreatedOverview({
           {preparingEdit ? 'Instellingen openen...' : 'Toch nog iets wijzigen'}
         </button>
 
-        <Link href={sessionHref} className="neo-button neo-button-primary w-full">
+        <Link href={sessionHref + "?share=invite"} className="neo-button neo-button-primary w-full">
+          Nodig je vrienden uit
+        </Link>
+        <Link href={sessionHref} className="neo-button neo-button-ghost w-full">
           Ga naar {title}
         </Link>
       </div>

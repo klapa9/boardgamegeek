@@ -61,7 +61,7 @@ export default function FeedbackRequestForm({ isAdmin = false }: FeedbackRequest
   }
 
   return (
-    <section className="w-full min-w-0 overflow-hidden rounded-[2rem] border-4 border-slate-950 bg-white shadow-[0_18px_50px_rgba(23,32,54,0.14)]">
+    <section className="w-full min-w-0 overflow-hidden rounded-[2rem] border border-[#e2d5c3] bg-white shadow-[0_18px_50px_rgba(23,32,54,0.14)]">
       <div className="page-band px-4 py-4 sm:px-6 sm:py-5">
         <div className="max-w-3xl">
           <p className="page-chip w-fit">Idee of bug doorgeven</p>

@@ -3,13 +3,13 @@ import type { Metadata } from 'next';
 export const siteConfig = {
   name: 'My Games',
   brand: 'Vermeulen Games',
-  url: (process.env.NEXT_PUBLIC_SITE_URL || 'https://collection.vermeulengames.com').replace(/\/$/, ''),
-  mainSiteUrl: 'https://vermeulengames.com',
-  locale: 'nl_NL',
+  url: new URL(process.env.NEXT_PUBLIC_COLLECTION_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://collection.vermeulengames.com').origin,
+  mainSiteUrl: new URL(process.env.NEXT_PUBLIC_WEBSITE_URL || 'https://vermeulengames.com').origin,
+  locale: 'nl_BE',
   defaultTitle: 'Bordspelavond plannen en je spellenverzameling beheren',
   description:
     'Plan bordspelavonden, verzamel beschikbaarheid, laat vrienden stemmen op spellen en houd je bordspellenverzameling overzichtelijk.',
-  ogImage: '/branding/my-games-og.png'
+  ogImage: '/brand/og-standaard.png'
 } as const;
 
 type SeoMetadataInput = {

@@ -22,6 +22,7 @@ model Session {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  invitations    SessionInvitation[]
   organizer      UserProfile? @relation("OrganizerSessions", fields: [organizerUserProfileId], references: [id], onDelete: SetNull)
   players        Player[]
   games          Game[]       @relation("SessionGames")
@@ -32,6 +33,18 @@ model Session {
   questions      SessionQuestion[]
 
   @@index([organizerUserProfileId])
+}
+
+model SessionInvitation {
+  id        String   @id @default(cuid())
+  sessionId String
+  tokenHash String   @unique
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
 }
 
 model SessionDateOption {
@@ -48,12 +61,13 @@ model SessionDateOption {
 }
 
 model Player {
+  guestTokenHash String? @unique
+  recoveryHash String? @unique
+  recoveryExpiresAt DateTime?
   id        String   @id @default(cuid())
   sessionId String
   userProfileId String?
   name      String
-  /// SHA-256-hash van de geheime gastsleutel (cookie). Null voor accountspelers en oude gasten.
-  guestTokenHash String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

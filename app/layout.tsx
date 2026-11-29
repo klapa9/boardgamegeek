@@ -1,25 +1,11 @@
+import { nlNL } from '@clerk/localizations';
+import SiteHeader from '@/components/SiteHeader';
+import SiteFooter from '@/components/SiteFooter';
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
 import { ClerkProvider } from '@clerk/nextjs';
-import { Bricolage_Grotesque, Nunito_Sans } from 'next/font/google';
 import PwaRegistration from '@/components/PwaRegistration';
-import SiteFooter from '@/components/SiteFooter';
-import SiteHeader from '@/components/SiteHeader';
 import { createMetadata, siteConfig } from '@/lib/seo';
-
-const displayFont = Bricolage_Grotesque({
-  subsets: ['latin'],
-  weight: ['600', '800'],
-  variable: '--font-display',
-  display: 'swap'
-});
-
-const bodyFont = Nunito_Sans({
-  subsets: ['latin'],
-  weight: ['400', '600', '700', '800', '900'],
-  variable: '--font-body',
-  display: 'swap'
-});
 
 const defaultMetadata = createMetadata();
 
@@ -64,14 +50,14 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   interactiveWidget: 'resizes-content',
-  themeColor: '#14213D'
+  themeColor: '#0c1529'
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="nl" className={`${displayFont.variable} ${bodyFont.variable}`} suppressHydrationWarning>
+    <html lang="nl" suppressHydrationWarning>
       <body>
-        <ClerkProvider>
+        <ClerkProvider localization={nlNL} appearance={{ variables: { colorPrimary: '#14213d', borderRadius: '1rem' } }}>
           <PwaRegistration />
           <SiteHeader />
           {children}

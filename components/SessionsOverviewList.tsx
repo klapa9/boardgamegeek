@@ -25,6 +25,7 @@ export type SessionOverviewListItem = {
   id: string;
   title: string;
   isOrganizer: boolean;
+  viewerPlayerId: string | null;
   organizerDisplayName: string | null;
   chosenDay: string | null;
   createdAt: string;
@@ -44,10 +45,6 @@ type PersonalStatus = {
   needsChosenDateConfirmation: boolean;
 };
 
-function playerKey(sessionId: string) {
-  return `gsk-player-${sessionId}`;
-}
-
 function formatDisplayDate(value: string) {
   return new Intl.DateTimeFormat('nl-BE', {
     weekday: 'short',
@@ -58,16 +55,7 @@ function formatDisplayDate(value: string) {
 }
 
 function toPersonalStatus(session: SessionOverviewListItem): PersonalStatus {
-  if (typeof window === 'undefined') {
-    return {
-      hasJoined: false,
-      missingRatings: 0,
-      needsDateChoice: false,
-      needsChosenDateConfirmation: false
-    };
-  }
-
-  const myPlayerId = window.localStorage.getItem(playerKey(session.id));
+  const myPlayerId = session.viewerPlayerId;
   if (!myPlayerId) {
     return {
       hasJoined: false,
@@ -128,7 +116,6 @@ export default function SessionsOverviewList({ sessions }: { sessions: SessionOv
     setDeletingSessionId(session.id);
     try {
       await api(`/api/sessions/${session.id}`, { method: 'DELETE' });
-      window.localStorage.removeItem(playerKey(session.id));
       setHiddenSessionIds((current) => ({ ...current, [session.id]: true }));
       router.refresh();
     } catch (error) {
@@ -160,7 +147,7 @@ export default function SessionsOverviewList({ sessions }: { sessions: SessionOv
               <div className="flex items-center gap-2">
                 <p className="truncate text-lg font-black text-slate-900">{session.title}</p>
                 {isAdmin && (
-                  <span className="shrink-0 rounded-full bg-[#FFE7A8] px-2.5 py-1 text-xs font-bold text-amber-900">
+                  <span className="shrink-0 rounded-full bg-[#ffe7a8] px-2.5 py-1 text-xs font-bold text-amber-900">
                     Organisator
                   </span>
                 )}

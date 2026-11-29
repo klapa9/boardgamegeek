@@ -19,6 +19,8 @@ export function defaultDisplayNameFromClerkUser(user: Pick<User, 'firstName' | '
 }
 
 export async function getOrCreateUserProfile(clerkUserId: string) {
+  const existing = await prisma.userProfile.findUnique({ where: { clerkUserId } });
+  if (existing) return existing;
   const clerkUser = await currentUser();
   const displayName = clerkUser ? defaultDisplayNameFromClerkUser(clerkUser) : 'Speler';
 

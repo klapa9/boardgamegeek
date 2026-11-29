@@ -14,7 +14,7 @@ const BGG_COLLECTION_RETRY_DELAYS_MS = [3000, 5000, 8000, 12000];
 const BGG_THING_RETRY_DELAYS_MS = [1500, 3000, 5000];
 const BGG_THING_DELAY_MS = 1250;
 
-export const BGG_COLLECTION_PENDING_MESSAGE = 'BGG is je collectie aan het voorbereiden. De sync draait later verder zodra de collectie beschikbaar is.';
+export const BGG_COLLECTION_PENDING_MESSAGE = 'BGG is je collectie aan het voorbereiden. Start de synchronisatie straks opnieuw.';
 export const BGG_AUTH_ERROR_MESSAGE = 'BoardGameGeek weigert de publieke collectie-aanvraag.';
 export const BGG_TEMPORARY_ERROR_MESSAGE = 'BoardGameGeek is tijdelijk niet bereikbaar. Probeer het straks opnieuw.';
 
@@ -139,7 +139,14 @@ async function fetchThingBatch(ids: number[]): Promise<BggThingDetails[]> {
         throw new Error(`BGG thing gaf HTTP ${response.status}: ${body.slice(0, 160)}`);
       }
 
-      return parseThingDetails(body);
+      const details = parseThingDetails(body);
+      const seen = new Set(details.map(item => item.bggId));
+      // Ontbrekende ids: nog eens proberen, maar bij de laatste poging het gedeeltelijke
+      // antwoord teruggeven. runCollectionSync vult de rest aan met toThingFallback.
+      if (ids.some(id => !seen.has(id)) && attempt < BGG_THING_RETRY_DELAYS_MS.length) {
+        throw new Error('BGG heeft nog niet alle speldetails geleverd.');
+      }
+      return details;
     } catch (error) {
       lastError = error;
       if (attempt < BGG_THING_RETRY_DELAYS_MS.length) {
@@ -152,7 +159,13 @@ async function fetchThingBatch(ids: number[]): Promise<BggThingDetails[]> {
   throw lastError instanceof Error ? lastError : new Error(BGG_TEMPORARY_ERROR_MESSAGE);
 }
 
-async function persistCollectionGames(userProfileId: string, username: string, games: BggThingDetails[]) {
+async function persistSyncResults(userProfileId: string, username: string, games: BggThingDetails[], filteredExpansions: FilteredBggExpansionRecord[]) {
+  const summary = {
+    filteredBggExpansions: filteredExpansions as Prisma.InputJsonValue,
+    lastStatus: filteredExpansions.length
+      ? `${games.length} basisspellen gesynchroniseerd. ${filteredExpansions.length} uitbreidingen weggefilterd.`
+      : `${games.length} spellen gesynchroniseerd.`
+  };
   const now = new Date();
   const ownedBggIds = games.map((game) => game.bggId);
 
@@ -289,7 +302,7 @@ async function persistCollectionGames(userProfileId: string, username: string, g
         userProfileId,
         bggUsername: username,
         lastSyncedAt: now,
-        lastStatus: `${games.length} spellen gesynchroniseerd.`,
+        ...summary,
         syncInProgress: false,
         syncFinishedAt: now,
         totalGames: games.length,
@@ -298,7 +311,7 @@ async function persistCollectionGames(userProfileId: string, username: string, g
       update: {
         bggUsername: username,
         lastSyncedAt: now,
-        lastStatus: `${games.length} spellen gesynchroniseerd.`,
+        ...summary,
         syncInProgress: false,
         syncFinishedAt: now,
         totalGames: games.length,
@@ -318,29 +331,9 @@ function toFilteredExpansionRecord(game: BggThingDetails): FilteredBggExpansionR
   };
 }
 
-async function persistSyncResults(
-  userProfileId: string,
-  username: string,
-  games: BggThingDetails[],
-  filteredExpansions: FilteredBggExpansionRecord[]
-) {
-  await persistCollectionGames(userProfileId, username, games);
-
-  await prisma.collectionSyncState.update({
-    where: { userProfileId },
-    data: {
-      filteredBggExpansions: filteredExpansions as Prisma.InputJsonValue,
-      lastStatus: filteredExpansions.length
-        ? `${games.length} basisspellen gesynchroniseerd. ${filteredExpansions.length} uitbreiding${filteredExpansions.length === 1 ? '' : 'en'} weggefilterd.`
-        : `${games.length} spellen gesynchroniseerd.`
-    }
-  });
-}
-
 async function runCollectionSync(userProfileId: string, username: string, xml?: string) {
   const startedAt = new Date();
   await updateSyncState(userProfileId, {
-    bggUsername: username,
     lastStatus: 'Collectie synchroniseren met BoardGameGeek...',
     syncInProgress: true,
     syncStartedAt: startedAt,
@@ -356,7 +349,6 @@ async function runCollectionSync(userProfileId: string, username: string, xml?: 
 
     if (collectionResult.pending) {
       await updateSyncState(userProfileId, {
-        bggUsername: username,
         lastStatus: BGG_COLLECTION_PENDING_MESSAGE,
         syncInProgress: false,
         syncFinishedAt: new Date()
@@ -368,7 +360,6 @@ async function runCollectionSync(userProfileId: string, username: string, xml?: 
       .sort((left, right) => left.title.localeCompare(right.title));
 
     await updateSyncState(userProfileId, {
-      bggUsername: username,
       lastStatus: `${seeds.length} spellen gevonden. Details ophalen...`,
       totalGames: seeds.length,
       processedGames: 0
@@ -403,7 +394,6 @@ async function runCollectionSync(userProfileId: string, username: string, xml?: 
       await Promise.all(mergedBatch.map((game) => preloadBggThumbnail(game.bggId, game.thumbnailUrl ?? game.imageUrl)));
 
       await updateSyncState(userProfileId, {
-        bggUsername: username,
         lastStatus: `Details opgehaald voor ${Math.min(index + batchSeeds.length, seeds.length)} van ${seeds.length} spellen.`,
         totalGames: seeds.length,
         processedGames: Math.min(index + batchSeeds.length, seeds.length)
@@ -418,7 +408,6 @@ async function runCollectionSync(userProfileId: string, username: string, xml?: 
   } catch (error) {
     const message = error instanceof Error ? error.message : BGG_TEMPORARY_ERROR_MESSAGE;
     await updateSyncState(userProfileId, {
-      bggUsername: username,
       lastStatus: message,
       syncInProgress: false,
       syncFinishedAt: new Date()

@@ -2,328 +2,59 @@
 @tailwind components;
 @tailwind utilities;
 
-/*
- * My Games — Vermeulen Games V2 (Adventure + Modern Playful).
- * Zelfde palet en vormtaal als vermeulengames.com.
- */
-:root {
-  color-scheme: light;
-  --paper: #FFF7EA; /* cream */
-  --ink: #14213D;   /* navy */
-  --hot: #F07857;   /* coral */
-  --acid: #FFC857;  /* sun */
-  --sky: #6C9A92;   /* sage */
-  --sun-light: #FFE7A8;
-}
 
-html {
-  background: #FFF7EA;
-}
-
-body {
-  @apply text-slate-950 antialiased;
-  min-height: 100vh;
-  background: #FFF7EA;
-  color: var(--ink);
-  font-family: var(--font-body), "Nunito Sans", system-ui, sans-serif;
-}
-
-button, input, select { font: inherit; }
+@font-face { font-family: Nunito; src: url('/fonts/nunito-sans.woff2') format('woff2'); font-weight: 400 800; font-display: swap; }
+@font-face { font-family: Bricolage; src: url('/fonts/bricolage-grotesque.woff2') format('woff2'); font-weight: 600 800; font-display: swap; }
+:root { --font-display: Bricolage; --font-body: Nunito; color-scheme: light; --paper: #fffdf8; --ink: #14213d; --hot: #ffc857; --acid: #ffe7a8; --sky: #e4efec; }
+html { background: #fff7ea; color: var(--ink); }
+body { font-family: Nunito, system-ui, sans-serif; min-height: 100vh; }
+button, input, select, textarea { font: inherit; }
 button:disabled { cursor: not-allowed; }
-
-:focus-visible {
-  outline: 3px solid #FFC857;
-  outline-offset: 2px;
-}
-
-::selection {
-  background: #FFC857;
-  color: #14213D;
-}
-
+:focus-visible { outline: 3px solid #a33f25; outline-offset: 3px; }
+.font-poster, .vg-title, .vg-hero h1 { font-family: Bricolage, system-ui, sans-serif; font-weight: 800; letter-spacing: -.035em; }
+.font-poster.uppercase { text-transform: none; }
+.vg-wrap { max-width: 72rem; margin-inline: auto; padding-inline: clamp(1rem,4vw,3rem); }
+.vg-hero { background: #14213d; color: #fff7ea; }
+.vg-hero-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(2rem,5vw,5rem); align-items: center; padding-block: clamp(2.8rem,6vw,5.5rem); }
+.vg-hero h1 { font-size: clamp(3.1rem,6.5vw,5.5rem); line-height: .98; }
+.vg-hero h1 em { color: #ffc857; font-style: normal; display: block; }
+.vg-hero p { margin-block: 1.4rem 1.7rem; font-size: 1.15rem; max-width: 35rem; color: #e4e6ed; }
+.vg-hero small { display: block; margin-top: 1rem; color: #c9d0de; }
+.vg-hero-photo { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 1.5rem; }
+.vg-outline { display: inline-flex; align-items: center; border: 1px solid #c9d0de; padding: .7rem 1.2rem; border-radius: 100px; font-weight: 800; }
+.vg-title { font-size: clamp(1.8rem,4vw,2.75rem); margin-bottom: 1rem; }
+.vg-cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1rem; }
+.vg-guide, .vg-collection { display: flex; align-items: center; gap: 1rem; justify-content: space-between; }
+.vg-guide { padding: 1rem; border-block: 1px solid #dacbb6; font-weight: 800; }
+.vg-guide svg { flex-shrink: 0; }
+.vg-collection { margin-block: 3rem; border-radius: 1.4rem; background: #f3e7d3; padding: clamp(1.3rem,4vw,2.5rem); flex-wrap: wrap; }
+@media (max-width: 740px) { .vg-hero-grid, .vg-cards { grid-template-columns: 1fr; } .vg-hero-photo { max-height: 18rem; } }
 @layer components {
-  .app-shell {
-    position: relative;
-    min-height: 100vh;
-    overflow: hidden;
-    overflow-x: clip;
-    isolation: isolate;
-  }
-
-  .page-card {
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    border: 2px solid var(--ink);
-    border-radius: 1.5rem;
-    background: #fffdf8;
-    box-shadow: 0 6px 0 0 var(--ink);
-  }
-
-  .page-card-sky {
-    background: linear-gradient(180deg, #d9e8e4 0%, #fffdf8 55%);
-  }
-
-  .page-card-peach {
-    background: linear-gradient(180deg, #fde3d9 0%, #fffdf8 55%);
-  }
-
-  .page-card-lime {
-    background: linear-gradient(180deg, #ffefc2 0%, #fffdf8 55%);
-  }
-
-  .page-card-dark {
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    border: 2px solid var(--ink);
-    border-radius: 1.5rem;
-    background: var(--ink);
-    color: var(--paper);
-    box-shadow: 0 6px 0 0 #6C9A92;
-  }
-
-  .page-band {
-    border-bottom: 2px solid var(--ink);
-    background: var(--sun-light);
-  }
-
-  .page-subcard {
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    border: 2px solid var(--ink);
-    border-radius: 1rem;
-    background: #ffffff;
-    box-shadow: 0 4px 0 rgba(20, 33, 61, 0.08);
-  }
-
-  .page-subcard-soft {
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    border: 1.5px solid rgba(20, 33, 61, 0.16);
-    border-radius: 1rem;
-    background: rgba(255, 255, 255, 0.8);
-  }
-
-  .page-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    border: 0;
-    border-radius: 9999px;
-    background: transparent;
-    padding: 0;
-    font-size: 0.8rem;
-    font-weight: 800;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: #a8442a;
-  }
-
-  .neo-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.6rem;
-    min-height: 2.75rem;
-    border: 2px solid var(--ink);
-    border-radius: 9999px;
-    padding: 0.7rem 1.25rem;
-    font-weight: 800;
-    transition: transform 150ms ease, background-color 150ms ease, color 150ms ease;
-  }
-
-  .neo-button:hover {
-    transform: translateY(-2px);
-  }
-
-  .neo-button:disabled:hover {
-    transform: none;
-  }
-
-  /* Primaire actie: geel met navy tekst, zoals op vermeulengames.com */
-  .neo-button-primary {
-    background: #FFC857;
-    color: var(--ink);
-  }
-
-  .neo-button-primary:hover {
-    background: #ffd477;
-  }
-
-  .neo-button-secondary {
-    background: var(--ink);
-    color: var(--paper);
-  }
-
-  .neo-button-secondary:hover {
-    background: #253252;
-  }
-
-  .neo-button-lime {
-    background: #6C9A92;
-    color: var(--ink);
-  }
-
-  .neo-button-ghost {
-    background: #ffffff;
-    color: #36425e;
-    border-color: rgba(20, 33, 61, 0.25);
-  }
-
-  .neo-button-ghost:hover {
-    border-color: var(--ink);
-  }
-
-  .neo-button-danger {
-    background: #ffffff;
-    color: #b91c1c;
-    border-color: #fecaca;
-  }
-
-  .neo-input {
-    width: 100%;
-    border: 2px solid rgba(20, 33, 61, 0.2);
-    border-radius: 0.9rem;
-    background: #ffffff;
-    padding: 0.8rem 1rem;
-    outline: none;
-    transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
-  }
-
-  .neo-input:focus {
-    border-color: var(--ink);
-    background: white;
-    box-shadow: 0 0 0 3px rgba(255, 200, 87, 0.55);
-  }
-
-  .neo-muted-panel {
-    border-radius: 1rem;
-    background: rgba(255, 255, 255, 0.7);
-    padding: 1rem;
-  }
-
-  .modal-scroll-area {
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-    touch-action: pan-y;
-  }
+  .app-shell { min-height: 70vh; overflow-x: clip; }
+  .page-card, .page-card-dark, .page-subcard, .page-subcard-soft { width:100%; min-width:0; border:1px solid #e2d5c3; border-radius:1.5rem; background:var(--paper); }
+  .page-card { box-shadow: 0 10px 32px rgba(20,33,61,.06); }
+  .page-card-sky { background: #edf4f1; } .page-card-peach { background: #fff3ec; } .page-card-lime { background: #fff4d8; }
+  .page-card-dark { background: #14213d; color: #fff7ea; }
+  .page-band { border-bottom:1px solid #e2d5c3; background:#fff4d8; }
+  .page-chip { display:inline-flex; border-radius:999px; background:#ffe7a8; padding:.4rem .85rem; font-size:.8rem; font-weight:800; color:#14213d; }
+  .neo-button { display:inline-flex; align-items:center; justify-content:center; gap:.5rem; min-height:44px; border:1px solid transparent; border-radius:999px; padding:.7rem 1.15rem; font-weight:800; line-height:1.25; }
+  .neo-button-primary,.neo-button-lime { background:var(--hot); color:var(--ink); }
+  .neo-button-primary:hover,.neo-button-lime:hover { background:#f2b33d; }
+  .neo-button-secondary { background:#d8e8e3; color:var(--ink); }
+  .neo-button-ghost { background:var(--paper); border-color:#c8baa8; color:var(--ink); }
+  .neo-button-danger { background:#fff1eb; color:#923b26; }
+  .neo-input { width:100%; border:1px solid #a99e8f; background:white; color:var(--ink); border-radius:.8rem; padding:.8rem 1rem; }
+  .neo-muted-panel { border-radius:1rem; background:#f4ecdf; padding:1rem; }
+  .modal-scroll-area { overscroll-behavior:contain; -webkit-overflow-scrolling:touch; touch-action:pan-y; }
 }
-
 .preference-slider::-webkit-slider-thumb {
   appearance: none;
   width: 1.35rem;
   height: 1.35rem;
   border: 3px solid white;
   border-radius: 9999px;
-  background: #14213D;
-  box-shadow: 0 3px 10px rgba(20, 33, 61, 0.28);
-}
-
-/* Koppen: Bricolage Grotesque in zinsvorm, zoals op vermeulengames.com.
-   Overschrijft bewust de `uppercase`-utility die veel koppen nog hebben. */
-.font-poster {
-  font-family: var(--font-display), "Bricolage Grotesque", Georgia, serif;
-  font-weight: 800;
-  letter-spacing: -0.015em;
-  text-transform: none;
-}
-
-.home-noise {
-  position: relative;
-  overflow-x: clip;
-  isolation: isolate;
-}
-
-.home-noise::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.home-float {
-  animation: home-float 6s ease-in-out infinite;
-}
-
-.home-bob {
-  animation: home-bob 3.4s ease-in-out infinite;
-}
-
-.home-marquee {
-  animation: home-marquee 18s linear infinite;
-}
-
-.home-ribbon-track {
-  animation: home-ribbon 18s linear infinite;
-}
-
-.home-card-sway {
-  animation: home-card-sway 6s ease-in-out infinite;
-  transform-origin: center;
-}
-
-.home-orbit {
-  animation: home-orbit 14s linear infinite;
-}
-
-.home-orbit-delayed {
-  animation: home-orbit 10s linear infinite reverse;
-}
-
-.home-drift {
-  animation: home-drift 8s ease-in-out infinite;
-}
-
-.home-spotlight {
-  animation: home-spotlight 7s ease-in-out infinite;
-}
-
-@keyframes home-float {
-  0%, 100% { transform: translateY(0) rotate(-2deg); }
-  50% { transform: translateY(-8px) rotate(1deg); }
-}
-
-@keyframes home-bob {
-  0%, 100% { transform: translateY(0) scale(1); }
-  50% { transform: translateY(-4px) scale(1.02); }
-}
-
-@keyframes home-marquee {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
-}
-
-@keyframes home-ribbon {
-  from { transform: translateX(0); }
-  to { transform: translateX(-22%); }
-}
-
-@keyframes home-card-sway {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  50% { transform: translateY(-10px) rotate(1.2deg); }
-}
-
-@keyframes home-orbit {
-  0% { transform: rotate(0deg) translateX(0) translateY(0); }
-  25% { transform: rotate(90deg) translateX(-8px) translateY(8px); }
-  50% { transform: rotate(180deg) translateX(0) translateY(16px); }
-  75% { transform: rotate(270deg) translateX(8px) translateY(8px); }
-  100% { transform: rotate(360deg) translateX(0) translateY(0); }
-}
-
-@keyframes home-drift {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(12px, -14px, 0) scale(1.08); }
-}
-
-@keyframes home-spotlight {
-  0%, 100% { opacity: 0.45; transform: scale(1); }
-  50% { opacity: 0.72; transform: scale(1.18); }
+  background: #0f172a;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.28);
 }
 
 .preference-slider::-moz-range-thumb {
@@ -331,14 +62,6 @@ button:disabled { cursor: not-allowed; }
   height: 1.05rem;
   border: 3px solid white;
   border-radius: 9999px;
-  background: #14213D;
-  box-shadow: 0 3px 10px rgba(20, 33, 61, 0.28);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
-  }
+  background: #0f172a;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.28);
 }

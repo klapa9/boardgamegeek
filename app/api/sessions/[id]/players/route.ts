@@ -1,103 +1,56 @@
 import { NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
 import { prisma } from '@/lib/db';
+import { browserToken, digest, sessionAccess, unavailable } from '@/lib/session-access';
 import { serializePlayer } from '@/lib/serializers';
 import { syncStoredUserGameRatingsForPlayer } from '@/lib/user-game-ratings';
-import { getOrCreateUserProfile } from '@/lib/user-profile';
-import { authorizePlayerAccess, createGuestToken, findGuestPlayerFromCookie, setGuestCookie } from '@/lib/guest-access';
 
-export async function POST(request: Request, { params }: { params: { id: string } }) {
-  const { userId } = await auth();
-  const body = await request.json().catch(() => ({}));
-  const session = await prisma.session.findUnique({ where: { id: params.id } });
-  if (!session) return NextResponse.json({ error: 'Sessie niet gevonden.' }, { status: 404 });
+type Context = { params: { id: string } };
 
-  if (userId) {
-    const profile = await getOrCreateUserProfile(userId);
-    const existingPlayer = await prisma.player.findFirst({
-      where: { sessionId: params.id, userProfileId: profile.id }
-    });
-
-    if (existingPlayer) {
-      const syncedPlayer = await prisma.$transaction(async (tx) => {
-        const nextPlayer = existingPlayer.name === profile.displayName
-          ? existingPlayer
-          : await tx.player.update({
-            where: { id: existingPlayer.id },
-            data: { name: profile.displayName }
-          });
-
-        await syncStoredUserGameRatingsForPlayer(tx, nextPlayer.id, profile.id);
-        return nextPlayer;
-      });
-
-      return NextResponse.json({ player: serializePlayer(syncedPlayer) });
-    }
-
-    // Een gastspeler mag alleen aan een account gekoppeld worden door wie die gast
-    // aantoonbaar is (zelfde toestel, geldige gastcookie). Op naam claimen kan niet meer.
-    const claimablePlayer = await findGuestPlayerFromCookie(params.id);
-
-    if (claimablePlayer) {
-      const claimedPlayer = await prisma.$transaction(async (tx) => {
-        const nextPlayer = await tx.player.update({
-          where: { id: claimablePlayer.id },
-          data: {
-            userProfileId: profile.id,
-            name: profile.displayName,
-            guestTokenHash: null
-          }
+export async function POST(request: Request, { params }: Context) {
+  const access = await sessionAccess(params.id);
+  if (!access) return unavailable();
+  const profile = access.profile;
+  if (profile) {
+    const player = await prisma.$transaction(async tx => {
+      if (access.claimableGuest) {
+        // Gelijktijdig bewezen account én gastcredential. Verwijder oude herstelrechten bij de koppeling.
+        const linked = await tx.player.updateMany({
+          where: { id: access.claimableGuest.id, sessionId: params.id, userProfileId: null, guestTokenHash: access.claimableGuest.guestTokenHash },
+          data: { userProfileId: profile.id, name: profile.displayName, guestTokenHash: null, recoveryHash: null, recoveryExpiresAt: null }
         });
-
-        await syncStoredUserGameRatingsForPlayer(tx, nextPlayer.id, profile.id);
-        return nextPlayer;
-      });
-
-      return NextResponse.json({ player: serializePlayer(claimedPlayer) });
-    }
-
-    const player = await prisma.player.create({
-      data: {
-        sessionId: params.id,
-        userProfileId: profile.id,
-        name: profile.displayName
+        if (!linked.count) {
+          const concurrent = await tx.player.findUnique({ where: { sessionId_userProfileId: { sessionId: params.id, userProfileId: profile.id } } });
+          if (!concurrent) return null;
+        }
       }
+      const row = await tx.player.upsert({
+        where: { sessionId_userProfileId: { sessionId: params.id, userProfileId: profile.id } },
+        create: { sessionId: params.id, userProfileId: profile.id, name: profile.displayName }, update: { name: profile.displayName }
+      });
+      await syncStoredUserGameRatingsForPlayer(tx, row.id, profile.id);
+      return row;
     });
-
-    return NextResponse.json({ player: serializePlayer(player) });
+    return player ? NextResponse.json({ player: serializePlayer(player) }) : unavailable();
   }
-
+  if (access.player) return NextResponse.json({ player: serializePlayer(access.player) });
+  const credential = browserToken('gast', params.id);
+  if (!credential) return unavailable();
+  const body = await request.json().catch(() => ({}));
   const name = String(body.name ?? '').trim();
-  if (!name) return NextResponse.json({ error: 'Naam is verplicht.' }, { status: 400 });
-
-  // Deed deze gast al mee op dit toestel? Dan geen dubbele speler aanmaken.
-  const existingGuest = await findGuestPlayerFromCookie(params.id);
-  if (existingGuest) {
-    const player = existingGuest.name === name
-      ? existingGuest
-      : await prisma.player.update({ where: { id: existingGuest.id }, data: { name } });
-    return NextResponse.json({ player: serializePlayer(player) });
-  }
-
-  const { token, hash } = createGuestToken();
-  const player = await prisma.player.create({ data: { sessionId: params.id, name, guestTokenHash: hash } });
-  const response = NextResponse.json({ player: serializePlayer(player) });
-  setGuestCookie(response, params.id, token);
-  return response;
+  if (!name || name.length > 100) return NextResponse.json({ error: 'Vul een naam van maximaal 100 tekens in.' }, { status: 400 });
+  const guestTokenHash = digest(credential);
+  const player = await prisma.player.upsert({ where: { guestTokenHash }, update: { guestTokenHash }, create: { name, sessionId: params.id, guestTokenHash } });
+  if (player.sessionId !== params.id) return unavailable();
+  return NextResponse.json({ player: serializePlayer(player) });
 }
 
-export async function PATCH(request: Request, { params }: { params: { id: string } }) {
+export async function PATCH(request: Request, { params }: Context) {
+  const access = await sessionAccess(params.id);
+  if (!access) return unavailable();
   const body = await request.json().catch(() => ({}));
-  const playerId = String(body.player_id ?? '').trim();
+  if (!access.player || access.profile || access.player.id !== body.player_id) return NextResponse.json({ error: 'Je kunt alleen je eigen gastnaam wijzigen.' }, { status: 403 });
   const name = String(body.name ?? '').trim();
-  if (!playerId || !name) return NextResponse.json({ error: 'Speler en naam zijn verplicht.' }, { status: 400 });
-
-  const access = await authorizePlayerAccess(params.id, playerId);
-  if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
-  const existing = access.player;
-  if (existing.userProfileId) {
-    return NextResponse.json({ error: 'Pas je naam aan via je profiel.' }, { status: 403 });
-  }
-  const player = await prisma.player.update({ where: { id: playerId }, data: { name } });
+  if (!name || name.length > 100) return NextResponse.json({ error: 'Vul een naam van maximaal 100 tekens in.' }, { status: 400 });
+  const player = await prisma.player.update({ where: { id: access.player.id }, data: { name } });
   return NextResponse.json({ player: serializePlayer(player) });
 }

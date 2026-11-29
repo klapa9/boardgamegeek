@@ -33,7 +33,7 @@ export default function ProfileLauncher() {
       .finally(() => setLoading(false));
   }, [isLoaded, user]);
 
-  if (pathname.startsWith('/sign-in')) return null;
+  if (/^\/(signin|signup|sign-in)(\/|$)/.test(pathname)) return null;
 
   async function saveProfile(event: React.FormEvent) {
     event.preventDefault();
@@ -82,15 +82,16 @@ export default function ProfileLauncher() {
 
   return (
     <SignedIn>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="ml-1 inline-flex min-h-[2.75rem] items-center gap-2 rounded-full bg-sun px-4 py-2 text-sm font-extrabold text-navy transition hover:bg-sun-300"
-        aria-label={`Profiel van ${buttonLabel}`}
-      >
-        <UserRound size={17} aria-hidden="true" />
-        <span className="max-w-[8rem] truncate">{buttonLabel}</span>
-      </button>
+      <div>
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="neo-button neo-button-primary text-sm"
+          >
+            <UserRound size={17} />
+            <span className="max-w-[8rem] truncate">{buttonLabel}</span>
+          </button>
+      </div>
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 px-3 py-4 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">

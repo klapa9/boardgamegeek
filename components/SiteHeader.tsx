@@ -9,16 +9,16 @@ const navLinkClassName =
 
 export default function SiteHeader() {
   return (
-    <header className="border-b-2 border-slate-950 bg-navy text-cream">
+    <header className="border-b border-slate-800 bg-[#0c1529] text-cream">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
         <Link href="/" className="flex items-center gap-3 rounded-full pr-2" aria-label="My Games, naar de startpagina">
           <Image
-            src="/branding/vermeulen-games-mark.png"
+            src="/brand/beeldmerk-op-donker.svg"
             alt=""
             width={44}
             height={44}
             priority
-            className="h-11 w-11 rounded-full border-2 border-sun object-cover"
+            className="h-10 w-10"
           />
           <span className="leading-tight">
             <span className="block font-display text-xl font-extrabold">My Games</span>
@@ -29,10 +29,10 @@ export default function SiteHeader() {
         <nav aria-label="Hoofdnavigatie" className="flex flex-wrap items-center gap-1 text-sm font-bold">
           <SignedIn>
             <Link href="/spelavonden" className={navLinkClassName}>
-              Spelavonden
+              Mijn spelavonden
             </Link>
             <Link href="/collectie" className={navLinkClassName}>
-              Collectie
+              Mijn collectie
             </Link>
             <ProfileLauncher />
           </SignedIn>
@@ -41,7 +41,7 @@ export default function SiteHeader() {
               vermeulengames.com
             </a>
             <Link
-              href="/sign-in"
+              href="/signin"
               className="inline-flex min-h-[2.75rem] items-center rounded-full bg-sun px-5 py-2 font-extrabold text-navy transition hover:bg-sun-300"
             >
               Inloggen

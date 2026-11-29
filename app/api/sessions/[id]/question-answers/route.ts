@@ -1,7 +1,7 @@
+import { sessionAccess, unavailable } from '@/lib/session-access';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { serializeSessionQuestionAnswer } from '@/lib/serializers';
-import { authorizePlayerAccess } from '@/lib/guest-access';
 
 function sameSelection(left: string[], right: string[]) {
   if (left.length !== right.length) return false;
@@ -12,15 +12,15 @@ function sameSelection(left: string[], right: string[]) {
 export async function PUT(request: Request, { params }: { params: { id: string } }) {
   const body = await request.json().catch(() => ({}));
   const playerId = String(body.player_id ?? '').trim();
+  const access = await sessionAccess(params.id);
+  if (!access) return unavailable();
+  if (!access.player || access.player.id !== playerId) {
+    return NextResponse.json({ error: 'Je kunt alleen als jezelf reageren.' }, { status: 403 });
+  }
   const submittedAnswers = Array.isArray(body.answers) ? body.answers as unknown[] : null;
 
   if (!playerId || !submittedAnswers) {
     return NextResponse.json({ error: 'Ongeldige antwoorden.' }, { status: 400 });
-  }
-
-  const access = await authorizePlayerAccess(params.id, playerId);
-  if (!access.ok) {
-    return NextResponse.json({ error: access.error }, { status: access.status });
   }
 
   const questions = await prisma.sessionQuestion.findMany({
