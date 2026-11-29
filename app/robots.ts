@@ -11,6 +11,8 @@ const disallowedPaths = [
   '/games',
   '/offline.html',
   '/planning',
+  '/signin',
+  '/signup',
   '/sign-in',
   '/spelavond',
   '/spelavonden',

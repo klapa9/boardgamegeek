@@ -41,7 +41,7 @@ export default function SiteHeader() {
               vermeulengames.com
             </a>
             <Link
-              href="/sign-in"
+              href="/signin"
               className="inline-flex min-h-[2.75rem] items-center rounded-full bg-sun px-5 py-2 font-extrabold text-navy transition hover:bg-sun-300"
             >
               Inloggen

@@ -12,7 +12,7 @@ export const metadata = privatePageMetadata;
 
 export default async function SessionsOverviewPage() {
   const viewerProfile = await getCurrentUserProfile();
-  if (!viewerProfile) redirect('/sign-in?redirect_url=/spelavonden');
+  if (!viewerProfile) redirect('/signin?redirect_url=/spelavonden');
   const sessions = await prisma.session.findMany({
     where: { OR: [{ organizerUserProfileId: viewerProfile.id }, { players: { some: { userProfileId: viewerProfile.id } } }] },
     orderBy: { createdAt: 'desc' },

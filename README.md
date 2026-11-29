@@ -102,7 +102,8 @@ Vul minstens deze waarden in:
 DATABASE_URL="postgresql://gamenight:gamenight@localhost:5433/gamenight?schema=public"
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=""
 CLERK_SECRET_KEY=""
-NEXT_PUBLIC_CLERK_SIGN_IN_URL="/sign-in"
+NEXT_PUBLIC_CLERK_SIGN_IN_URL="/signin"
+NEXT_PUBLIC_CLERK_SIGN_UP_URL="/signup"
 ```
 
 Start Postgres met Docker:
@@ -160,7 +161,8 @@ Let op: migraties moeten ook voor de database uitgevoerd zijn voordat de app vol
 | `BGG_API_TOKEN` | Momenteel optioneel/leeg; de publieke BGG XML API gebruikt geen token. |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Publieke Clerk key voor de frontend. |
 | `CLERK_SECRET_KEY` | Secret Clerk key voor server-side auth. |
-| `NEXT_PUBLIC_CLERK_SIGN_IN_URL` | Loginroute, standaard `/sign-in`. |
+| `NEXT_PUBLIC_CLERK_SIGN_IN_URL` | Aanmeldroute, standaard `/signin`. |
+| `NEXT_PUBLIC_CLERK_SIGN_UP_URL` | Registratieroute, standaard `/signup` of dezelfde centrale site als de aanmeldroute. |
 | `ADMIN_CLERK_USER_IDS` | Komma-gescheiden Clerk user IDs met adminrechten. |
 | `ADMIN_EMAILS` | Komma-gescheiden e-mailadressen met adminrechten. |
 
@@ -191,7 +193,9 @@ ADMIN_EMAILS="jij@example.com"
 | Route | Beschrijving |
 | --- | --- |
 | `/` | Startpagina en dashboard. |
-| `/sign-in` | Clerk login. |
+| `/signin` | Aanmelden met Clerk. |
+| `/signup` | Registreren met Clerk. |
+| `/sign-in` | Compatibele doorverwijzing naar `/signin`. |
 | `/collectie` | Collectieoverzicht en groepen beheren. |
 | `/games` | Spellen toevoegen, verwijderen en beheren. |
 | `/bgg` | BoardGameGeek-synchronisatie. |

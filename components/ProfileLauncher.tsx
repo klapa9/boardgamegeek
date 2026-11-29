@@ -33,7 +33,7 @@ export default function ProfileLauncher() {
       .finally(() => setLoading(false));
   }, [isLoaded, user]);
 
-  if (pathname.startsWith('/sign-in')) return null;
+  if (/^\/(signin|signup|sign-in)(\/|$)/.test(pathname)) return null;
 
   async function saveProfile(event: React.FormEvent) {
     event.preventDefault();

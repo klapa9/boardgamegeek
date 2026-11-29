@@ -9,7 +9,7 @@ export const metadata = privatePageMetadata;
 
 export default async function PlanningPage({ searchParams }: { searchParams?: { bewerk?: string } }) {
   const { userId } = await auth();
-  if (!userId) redirect('/sign-in');
+  if (!userId) redirect('/signin');
   const editSessionId = searchParams?.bewerk?.trim() || null;
   const settingsHref = editSessionId ? `/spelavond?bewerk=${editSessionId}` : '/spelavond';
   const isEditMode = Boolean(editSessionId);

@@ -3,7 +3,8 @@ import { NextResponse } from 'next/server';
 
 const collectionOrigin = new URL(process.env.NEXT_PUBLIC_COLLECTION_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://collection.vermeulengames.com').origin;
 const homeOrigin = new URL(process.env.NEXT_PUBLIC_WEBSITE_URL ?? 'https://vermeulengames.com').origin;
-const signInUrl = process.env.NEXT_PUBLIC_CLERK_SIGN_IN_URL || '/sign-in';
+const configuredSignInUrl = process.env.NEXT_PUBLIC_CLERK_SIGN_IN_URL;
+const signInUrl = configuredSignInUrl && configuredSignInUrl !== '/sign-in' ? configuredSignInUrl : '/signin';
 const isProtected = createRouteMatcher(['/admin(.*)', '/bgg(.*)', '/collectie(.*)', '/games(.*)', '/planning(.*)', '/spelavond', '/spelavond/(.*)', '/spelavonden(.*)', '/spelkeuze(.*)']);
 
 export default clerkMiddleware(async (auth, request) => {
