@@ -26,7 +26,7 @@ export const metadata: Metadata = {
     'beschikbaarheid prikken',
     'samen spellen kiezen'
   ],
-  manifest: '/manifest.webmanifest',
+  manifest: '/manifest.webmanifest?v=20261129',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
@@ -37,12 +37,14 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: '/icons/favicon-32x32.png', type: 'image/png', sizes: '32x32' },
-      { url: '/icons/icon-192x192.png', type: 'image/png', sizes: '192x192' },
-      { url: '/icons/icon-512x512.png', type: 'image/png', sizes: '512x512' }
+      { url: '/favicon.ico?v=20261129', type: 'image/x-icon', sizes: '16x16 32x32 48x48' },
+      { url: '/icons/favicon-16x16.png?v=20261129', type: 'image/png', sizes: '16x16' },
+      { url: '/icons/favicon-32x32.png?v=20261129', type: 'image/png', sizes: '32x32' },
+      { url: '/icons/icon-192x192.png?v=20261129', type: 'image/png', sizes: '192x192' },
+      { url: '/icons/icon-512x512.png?v=20261129', type: 'image/png', sizes: '512x512' }
     ],
-    apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
-    shortcut: ['/icons/favicon-32x32.png']
+    apple: [{ url: '/icons/apple-touch-icon.png?v=20261129', sizes: '180x180', type: 'image/png' }],
+    shortcut: ['/favicon.ico?v=20261129']
   }
 };
 
