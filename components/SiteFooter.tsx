@@ -3,7 +3,8 @@ import { siteConfig } from '@/lib/seo';
 const footerLinks = [
   { label: 'vermeulengames.com', href: siteConfig.mainSiteUrl },
   { label: 'Over Vermeulen Games', href: `${siteConfig.mainSiteUrl}/about` },
-  { label: 'Contact', href: `${siteConfig.mainSiteUrl}/contact` }
+  { label: 'Contact', href: `${siteConfig.mainSiteUrl}/contact` },
+  { label: 'Privacy', href: `${siteConfig.mainSiteUrl}/privacy` }
 ];
 
 export default function SiteFooter() {
