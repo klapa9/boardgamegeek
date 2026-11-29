@@ -11,7 +11,7 @@ services:
     container_name: boardgamecrew-app
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"  # alleen via nginx; X-Real-IP is dan betrouwbaar
     env_file:
       - .env
     depends_on:

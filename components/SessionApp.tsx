@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { SignIn, useUser } from '@clerk/nextjs';
 import { ArrowLeft, CalendarDays, Check, Dice5, Lock, Plus, Share2, Trash2, Trophy, Unlock, UserRound, X } from 'lucide-react';
-import { api, loadSessionBundle } from '@/lib/api';
+import { api, ApiError, loadSessionBundle } from '@/lib/api';
 import { AvailabilityDto, BggSearchResult, GameDto, PlayerDto, RatingDto, SessionBundle, SessionDto, SessionQuestionAnswerDto, SessionQuestionDto, UserProfileDto } from '@/lib/types';
 import DateOptionCalendar from './DateOptionCalendar';
 import GameCollectionPicker from './GameCollectionPicker';
@@ -418,8 +418,12 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
       return data;
     } catch (err) {
       if (requestId !== refreshRequestIdRef.current) return null;
-      setSession(null);
-      setCurrentPlayerId(null);
+      // Alleen als de avond echt weg of niet toegankelijk is, de pagina leegmaken.
+      // Bij een tijdelijke netwerk- of serverfout blijven de geladen gegevens staan.
+      if (err instanceof ApiError && (err.status === 403 || err.status === 404)) {
+        setSession(null);
+        setCurrentPlayerId(null);
+      }
       setError(err instanceof Error ? err.message : 'Sessie laden mislukt.');
       return null;
     } finally {
@@ -1252,7 +1256,21 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
     const sourceSession = latest?.session ?? session;
     const sourceGames = latest?.games ?? games;
     try {
-      const invitation = await api<{ id: string; url: string }>(`/api/sessions/${sessionId}/invitations`, { method: 'POST' });
+      // Hergebruik de laatst gemaakte link zolang die nog actief is; anders stapelen
+      // geldige uitnodigingen zich op bij elke klik op Delen.
+      const storageKey = 'vg-invite-url-' + sessionId;
+      const activeIds = new Set((latest?.invitations ?? invitations).map(invite => invite.id));
+      let invitation: { id: string; url: string } | null = null;
+      try {
+        const stored = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as { id?: unknown; url?: unknown } | null;
+        if (stored && typeof stored.id === 'string' && typeof stored.url === 'string' && activeIds.has(stored.id)) {
+          invitation = { id: stored.id, url: stored.url };
+        }
+      } catch { /* geen of ongeldige opgeslagen link */ }
+      if (!invitation) {
+        invitation = await api<{ id: string; url: string }>(`/api/sessions/${sessionId}/invitations`, { method: 'POST' });
+        try { localStorage.setItem(storageKey, JSON.stringify(invitation)); } catch { /* opslag niet beschikbaar */ }
+      }
       openShareModal('Spelavond delen', buildInviteTextFromSession(sourceSession, sourceGames, invitation.url));
       await refresh(false);
     } catch (err) {
@@ -1413,6 +1431,10 @@ export default function SessionApp({ sessionId }: { sessionId: string }) {
           </div>
         </div>
         {isAdmin && <p className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">Je bent organisator van deze spelavond.</p>}
+        {isAdmin && invitations.length === 0 && <div className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p><strong>Deze avond heeft nog geen uitnodigingslink.</strong> Oudere gedeelde links werken niet meer voor wie nog niet meedoet. Deel de avond opnieuw met een nieuwe uitnodiging.</p>
+          <button type="button" onClick={shareInvite} className="neo-button neo-button-primary mt-3"><Share2 size={16} /> Uitnodiging delen</button>
+        </div>}
         {isAdmin && invitations.length > 0 && <details className="mt-4">
           <summary className="cursor-pointer font-bold">Actieve uitnodigingen ({invitations.length})</summary>
           {invitations.map(invite => <div key={invite.id} className="mt-2 flex items-center justify-between gap-3">

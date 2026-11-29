@@ -203,11 +203,14 @@ function normalizeExtraQuestionsForPayload(extraQuestions: SessionDraftQuestion[
 export default function CreateSessionForm({
   mode = 'details',
   userId,
-  editSessionId = null
+  editSessionId = null,
+  resetDraftOnLoad = false
 }: {
   mode?: CreateSessionFormMode;
   userId: string;
   editSessionId?: string | null;
+  /** "Nieuwe spelavond" (?nieuw=1): begin met een leeg formulier in plaats van een oud concept. */
+  resetDraftOnLoad?: boolean;
 }) {
   const router = useRouter();
   const [revision, setRevision] = useState<string | null>(null);
@@ -279,6 +282,11 @@ export default function CreateSessionForm({
       }
 
       if (mode === 'details') {
+        if (resetDraftOnLoad && !editSessionId) {
+          localStorage.removeItem(draftKey);
+          // ?nieuw=1 uit de adresbalk, zodat herladen het nieuwe concept niet opnieuw wist.
+          router.replace('/spelavond');
+        }
         const draft = readSessionDraft(draftKey);
         const defaultMeetingTime = readLastMeetingTime(userId);
         setTitle(draft?.title.trim() || 'Spelavond');
@@ -397,7 +405,7 @@ export default function CreateSessionForm({
     return () => {
       cancelled = true;
     };
-  }, [backToPlanningHref, draftKey, editSessionId, mode, router, userId]);
+  }, [backToPlanningHref, draftKey, editSessionId, mode, resetDraftOnLoad, router, userId]);
 
   useEffect(() => {
     if (mode !== 'details') return;

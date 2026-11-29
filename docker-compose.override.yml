@@ -1,4 +1,4 @@
 services:
   postgres:
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"  # nooit publiek; vanaf je laptop via ssh -L 5433:127.0.0.1:5433

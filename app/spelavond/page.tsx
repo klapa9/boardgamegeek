@@ -11,6 +11,7 @@ export default async function GameNightPage({ searchParams }: { searchParams?: {
   if (!userId) redirect('/signin');
   const editSessionId = searchParams?.bewerk?.trim() || null;
   const isEditMode = Boolean(editSessionId);
+  const resetDraftOnLoad = searchParams?.nieuw === '1';
 
   return (
     <main className="app-shell">
@@ -19,7 +20,7 @@ export default async function GameNightPage({ searchParams }: { searchParams?: {
           <BackToHomeButton userId={userId} editSessionId={editSessionId} />
           <p className="page-chip mb-3 mt-4 w-fit">{isEditMode ? 'Spelavond wijzigen' : 'Nieuwe spelavond'}</p>
           <h1 className="font-poster text-4xl uppercase leading-none text-slate-950 md:text-6xl">Stap 1: Instellingen</h1>
-          <CreateSessionForm key={userId} userId={userId} mode="details" editSessionId={editSessionId} />
+          <CreateSessionForm key={userId} userId={userId} mode="details" editSessionId={editSessionId} resetDraftOnLoad={resetDraftOnLoad} />
         </section>
       </div>
     </main>

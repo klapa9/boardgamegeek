@@ -4,7 +4,7 @@ import { digest, limitAttempts, newToken, setBrowserToken, validToken } from '@/
 import { sessionPath } from '@/lib/session-link';
 
 export async function POST(request: Request) {
-  const limited = limitAttempts('redeem-recovery', 90);
+  const limited = limitAttempts('redeem-recovery', 10, 1000);
   if (limited) return limited;
   const { token } = await request.json().catch(() => ({}));
   const failure = () => NextResponse.json({ error: 'De herstellink is verlopen of al gebruikt.' }, { status: 404 });

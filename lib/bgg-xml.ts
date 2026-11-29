@@ -170,7 +170,8 @@ export function parseCollectionSeeds(xml: string): CollectionSeed[] {
     if (status?.own !== undefined && String(status.own) !== '1') continue;
     const bggId = Number(item.objectid);
     const title = typeof item.name === 'number' ? String(item.name) : text(item.name);
-    if (!Number.isSafeInteger(bggId) || bggId < 1 || !title) throw invalid();
+    // Eén onbruikbaar item (geen id of naam) overslaan; de structuur blijft streng gecontroleerd.
+    if (!Number.isSafeInteger(bggId) || bggId < 1 || !title) continue;
     result.push({ bggId, title, yearPublished: num(item.yearpublished) });
   }
   return result;

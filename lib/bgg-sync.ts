@@ -141,7 +141,11 @@ async function fetchThingBatch(ids: number[]): Promise<BggThingDetails[]> {
 
       const details = parseThingDetails(body);
       const seen = new Set(details.map(item => item.bggId));
-      if (ids.some(id => !seen.has(id))) throw new Error('BGG heeft nog niet alle speldetails geleverd.');
+      // Ontbrekende ids: nog eens proberen, maar bij de laatste poging het gedeeltelijke
+      // antwoord teruggeven. runCollectionSync vult de rest aan met toThingFallback.
+      if (ids.some(id => !seen.has(id)) && attempt < BGG_THING_RETRY_DELAYS_MS.length) {
+        throw new Error('BGG heeft nog niet alle speldetails geleverd.');
+      }
       return details;
     } catch (error) {
       lastError = error;

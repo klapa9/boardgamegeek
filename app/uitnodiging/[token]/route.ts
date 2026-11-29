@@ -6,7 +6,7 @@ import { siteConfig } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
 export async function GET(_: Request, { params }: { params: { token: string } }) {
-  const limited = limitAttempts('open-invite', 180);
+  const limited = limitAttempts('open-invite', 30, 3000);
   if (limited) return limited;
   const invitation = validToken(params.token) && await prisma.sessionInvitation.findFirst({
     where: { tokenHash: digest(params.token), revokedAt: null, expiresAt: { gt: new Date() } }, include: { session: { select: { title: true } } }

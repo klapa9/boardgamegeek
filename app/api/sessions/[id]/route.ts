@@ -287,8 +287,11 @@ async function reconcileSessionGamesAndDates(
     const saved = match ?? await tx.game.create({ data: { sessionId, ...game } });
     retained.push(saved.id);
   }
+  // Een eerder gekozen spel blijft alleen staan als de keuzemodus niet verandert;
+  // anders zouden voorstellen en stemmen dicht blijven na een wissel naar spelerskeuze.
+  const sameMode = current.gameSelectionMode === gameSelectionMode;
   const chosenGameId = gameSelectionMode === 'host_pick' && retained.length === 1 ? retained[0]
-    : current.chosenGameId && retained.includes(current.chosenGameId) ? current.chosenGameId : null;
+    : sameMode && current.chosenGameId && retained.includes(current.chosenGameId) ? current.chosenGameId : null;
   await tx.session.update({ where: { id: sessionId }, data: { chosenGameId } });
   await tx.game.deleteMany({ where: { sessionId, id: { notIn: retained } } });
 
@@ -455,7 +458,9 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       : [];
     const bggGames = bggGameRequests.length ? await fetchBggGamesForRequests(bggGameRequests, 'session-update') : [];
 
-    if (collectionGames.length !== new Set(collectionGameIds).size || bggGames.length !== bggGameRequests.length) {
+    // Verdwenen of verborgen collectiespellen vallen weg; de bestaande bevestiging
+    // ("wordt verwijderd") toont ze dan. Alleen een onvolledig BGG-antwoord blokkeert.
+    if (bggGames.length !== bggGameRequests.length) {
       return NextResponse.json({ error: 'De spelselectie kon niet volledig geladen worden. Probeer opnieuw.' }, { status: 409 });
     }
     const gamesToCreate = Array.from(new Map([

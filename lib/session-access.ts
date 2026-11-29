@@ -1,6 +1,6 @@
 import { digest, existingGuest, validToken } from './guest-access';
 export { digest, newToken, validToken } from './guest-access';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { prisma } from './db';
 import { getCurrentUserProfile } from './user-profile';
@@ -39,13 +39,26 @@ export async function sessionAccess(id: string) {
   return active ? access : null;
 }
 
-// Per proces voor de huidige VPS met één appcontainer. Vertrouw geen doorgestuurde client-IP.
+// Per proces voor de huidige VPS met één appcontainer.
+// De app luistert alleen op 127.0.0.1 achter nginx, dus X-Real-IP (door nginx gezet) is betrouwbaar.
 const attempts = new Map<string, { since: number; count: number }>();
-export function limitAttempts(key: string, max: number) {
+function countAttempt(key: string, max: number, now: number) {
+  const entry = attempts.get(key) ?? { since: now, count: 0 };
+  if (entry.count >= max) return false;
+  attempts.set(key, { ...entry, count: entry.count + 1 });
+  return true;
+}
+function clientKey() {
+  return headers().get('x-real-ip')?.trim() || 'onbekend';
+}
+/**
+ * Beperkt pogingen per bezoeker (max per minuut), met een ruim globaal plafond (ceiling)
+ * zodat één bezoeker niet iedereen kan blokkeren.
+ */
+export function limitAttempts(key: string, max: number, ceiling = max * 20) {
   const now = Date.now();
   for (const [id, entry] of attempts) if (now - entry.since >= 60000) attempts.delete(id);
-  const entry = attempts.get(key) ?? { since: now, count: 0 };
-  if (entry.count >= max) return NextResponse.json({ error: 'Probeer over een minuut opnieuw.' }, { status: 429, headers: { 'Retry-After': '60' } });
-  attempts.set(key, { ...entry, count: entry.count + 1 });
+  const allowed = countAttempt(key + '|' + clientKey(), max, now) && countAttempt(key + '|*', ceiling, now);
+  if (!allowed) return NextResponse.json({ error: 'Probeer over een minuut opnieuw.' }, { status: 429, headers: { 'Retry-After': '60' } });
   return null;
 }
